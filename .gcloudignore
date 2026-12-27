@@ -1,0 +1,13 @@
+# Non-runtime files excluded from Cloud Run deployment upload.
+# Note: Do NOT ignore node_modules/ here — Google Cloud Starter Tier uses
+# direct prebuilt uploads (--no-build) and requires runtime dependencies if added later.
+.git
+.gitignore
+.gcloudignore
+.DS_Store
+Thumbs.db
+*.log
+*.md
+.env
+.env.*
+assets/PROMPT_MANIFEST.json

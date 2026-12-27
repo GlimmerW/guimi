@@ -1,0 +1,13 @@
+{
+  "name": "lotm-stairway-to-divinity",
+  "version": "1.0.0",
+  "private": true,
+  "description": "诡秘之主：神之阶梯（Lord of the Mysteries: Stairway to Divinity）网页卡牌桌游",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
