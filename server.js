@@ -69,7 +69,7 @@ function resolvePublicFile(urlPathname) {
 }
 
 function getCacheControl(ext, filePath) {
-  if (ext === '.html') {
+  if (ext === '.html' || ext === '.css' || ext === '.js') {
     return 'no-cache';
   }
   if (filePath.startsWith(path.join(ROOT_DIR, 'assets') + path.sep)) {

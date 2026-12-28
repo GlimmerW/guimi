@@ -518,6 +518,7 @@ button:disabled {
   overflow-y: auto;
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: minmax(58px, auto);
   gap: 7px;
   padding-right: 2px;
   align-content: start;
@@ -526,21 +527,22 @@ button:disabled {
 .sefirah-card {
   position: relative;
   text-align: left;
-  padding: 8px 9px;
-  border-radius: 10px;
+  padding: 8px 10px;
+  border-radius: 9px;
   background: linear-gradient(155deg, rgba(20, 22, 42, 0.86), rgba(11, 13, 26, 0.94));
   border: 1.2px solid rgba(255, 255, 255, 0.11);
   color: var(--text-muted);
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  justify-content: center;
+  gap: 5px;
   cursor: pointer;
-  opacity: 0.62;
+  opacity: 0.58;
   transition: border-color 0.16s ease, background 0.16s ease, opacity 0.16s ease, box-shadow 0.16s ease;
 }
 
 .sefirah-card:hover {
-  opacity: 0.95;
+  opacity: 0.94;
   border-color: color-mix(in srgb, var(--sf-color, #f8de9d) 65%, transparent);
 }
 
@@ -551,21 +553,21 @@ button:disabled {
     radial-gradient(circle at 92% 14%, color-mix(in srgb, var(--sf-color, #f8de9d) 24%, transparent), transparent 62%),
     linear-gradient(155deg, rgba(36, 30, 66, 0.92), rgba(15, 16, 34, 0.96));
   border-color: color-mix(in srgb, var(--sf-color, #f8de9d) 78%, #fff 12%);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.42), inset 0 0 12px color-mix(in srgb, var(--sf-color, #f8de9d) 14%, transparent);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4), inset 0 0 10px color-mix(in srgb, var(--sf-color, #f8de9d) 14%, transparent);
 }
 
 .sf-top {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
 }
 
 .sf-dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--sf-color, #f8de9d);
-  box-shadow: 0 0 8px var(--sf-color, #f8de9d);
+  box-shadow: 0 0 7px var(--sf-color, #f8de9d);
   flex-shrink: 0;
 }
 
@@ -579,16 +581,10 @@ button:disabled {
   text-overflow: ellipsis;
 }
 
-.sf-count {
-  font-size: 9.5px;
-  color: var(--text-sub);
-  margin-left: auto;
-  flex-shrink: 0;
-}
-
 .sf-check {
-  width: 16px;
-  height: 16px;
+  margin-left: auto;
+  width: 15px;
+  height: 15px;
   border-radius: 50%;
   display: inline-flex;
   align-items: center;
@@ -596,7 +592,7 @@ button:disabled {
   font-size: 10px;
   font-weight: 800;
   background: rgba(255, 255, 255, 0.08);
-  color: var(--text-muted);
+  color: transparent;
   flex-shrink: 0;
 }
 .sefirah-card.selected .sf-check {
@@ -604,28 +600,14 @@ button:disabled {
   color: #0e0a18;
 }
 
-.sf-goo {
-  font-size: 10px;
-  color: var(--text-sub);
-  white-space: nowrap;
+.sf-paths-text {
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: #d6cde8;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.sf-paths {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 3px;
-  margin-top: 2px;
-}
-
-.sf-path-pill {
-  font-size: 9.5px;
-  padding: 1.5px 5px;
-  border-radius: 4px;
-  background: rgba(8, 10, 22, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #e6dff5;
 }
 
 .custom-group-head {
@@ -1209,7 +1191,7 @@ button:disabled {
 
 .mobile-mini-tools { display: none; }
 
-/* ---------- 中栏：星界占星盘多分支秘境地图（26 节点 · 4 处战略分叉） ---------- */
+/* ---------- 中栏：28 格经典俯视环形大地图（柔和暗金统一视觉） ---------- */
 .col-center {
   display: flex;
   align-items: center;
@@ -1219,267 +1201,88 @@ button:disabled {
 }
 
 .board-frame {
-  --board-size: min(calc(100dvh - var(--topbar-h) - 18px), 49vw);
-  --node-sz: clamp(32px, 5.2vh, 46px);
-  width: min(calc(var(--board-size) * 1.18), 54vw);
+  --board-size: min(calc(100dvh - var(--topbar-h) - 18px), 47vw);
+  width: var(--board-size);
   height: var(--board-size);
-  padding: 8px;
-  border-radius: 26px;
-  position: relative;
-  background:
-    radial-gradient(ellipse at 50% 48%, rgba(68, 44, 128, 0.34) 0%, rgba(16, 18, 40, 0.92) 56%, rgba(9, 10, 24, 0.98) 100%);
-  border: 1.4px solid rgba(235, 198, 122, 0.52);
+  padding: 6px;
+  border-radius: 14px;
+  background: linear-gradient(155deg, rgba(44, 34, 22, 0.82), rgba(16, 17, 34, 0.96), rgba(40, 30, 20, 0.78));
+  border: 1.4px solid rgba(224, 182, 102, 0.62);
   box-shadow:
-    0 18px 54px rgba(0, 0, 0, 0.72),
-    0 0 42px rgba(139, 92, 246, 0.16),
-    inset 0 0 0 1px rgba(255, 244, 210, 0.12),
-    inset 0 0 44px rgba(8, 10, 26, 0.85);
+    0 16px 46px rgba(0, 0, 0, 0.68),
+    0 0 32px rgba(139, 92, 246, 0.14),
+    inset 0 0 0 1px rgba(255, 242, 204, 0.12);
 }
 
 .board-grid {
   width: 100%;
   height: 100%;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+  gap: 3px;
   position: relative;
-  overflow: visible;
 }
 
-/* 星盘星轨连线 SVG 层 */
-.board-paths-svg {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 1;
-  overflow: visible;
-}
-
-.board-edge-glow {
-  fill: none;
-  stroke: rgba(244, 214, 146, 0.14);
-  stroke-width: 1.45;
-  stroke-linecap: round;
-}
-.board-edge-line {
-  fill: none;
-  stroke: rgba(240, 202, 124, 0.5);
-  stroke-width: 0.4;
-  stroke-linecap: round;
-  transition: stroke 0.2s ease, stroke-width 0.2s ease;
-}
-.board-edge-arrow {
-  fill: rgba(248, 222, 157, 0.72);
-}
-
-.board-edge-group.lane-inner .board-edge-glow {
-  stroke: rgba(168, 85, 247, 0.18);
-  stroke-width: 1.5;
-}
-.board-edge-group.lane-inner .board-edge-line {
-  stroke: rgba(204, 156, 255, 0.62);
-  stroke-width: 0.38;
-  stroke-dasharray: 1.35 1.05;
-}
-.board-edge-group.lane-inner .board-edge-arrow {
-  fill: rgba(216, 180, 254, 0.85);
-}
-
-.board-edge-group.edge-choice .board-edge-glow {
-  stroke: rgba(253, 224, 71, 0.45);
-  stroke-width: 2.3;
-}
-.board-edge-group.edge-choice .board-edge-line {
-  stroke: #fff2b2;
-  stroke-width: 0.82;
-  stroke-dasharray: 2.2 1.1;
-  animation: astralDashFlow 0.9s linear infinite;
-}
-.board-edge-group.edge-choice .board-edge-arrow {
-  fill: #fff6c8;
-}
-
-@keyframes astralDashFlow {
-  from { stroke-dashoffset: 6.6; }
-  to { stroke-dashoffset: 0; }
-}
-
-/* 星辰徽章圆盘节点（告别生硬方框贴图） */
-.board-tile.astral-node {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  z-index: 4;
+.board-tile {
+  position: relative;
+  border-radius: 7px;
+  padding: 0;
+  background: #121426;
+  border: 1px solid rgba(218, 176, 98, 0.34);
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  border: none;
-  border-radius: 0;
-  padding: 0;
+  align-items: stretch;
+  justify-content: flex-end;
+  text-align: center;
   cursor: pointer;
-  overflow: visible;
-  transition: z-index 0.05s linear;
-}
-
-.node-medallion {
-  position: relative;
-  width: var(--node-sz);
-  height: var(--node-sz);
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #2b264a, #0e1022 78%);
-  border: 1.8px solid rgba(236, 198, 122, 0.72);
-  box-shadow:
-    0 5px 14px rgba(2, 4, 14, 0.82),
-    0 0 0 2.5px rgba(10, 12, 28, 0.88),
-    0 0 12px color-mix(in srgb, var(--tile-accent, #f8de9d) 28%, transparent);
-  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease, box-shadow 0.18s ease;
-  overflow: visible;
-}
-
-.board-tile.astral-node.lane-inner .node-medallion {
-  width: calc(var(--node-sz) * 0.92);
-  height: calc(var(--node-sz) * 0.92);
-  border-color: rgba(206, 162, 255, 0.72);
-  box-shadow:
-    0 4px 14px rgba(4, 4, 18, 0.82),
-    0 0 0 2.5px rgba(14, 10, 32, 0.9),
-    0 0 14px rgba(168, 85, 247, 0.34);
-}
-
-.board-tile.astral-node.is-hub .node-medallion {
-  width: calc(var(--node-sz) * 1.18);
-  height: calc(var(--node-sz) * 1.18);
-  border-width: 2.2px;
-  border-color: #fae3a2;
-  box-shadow:
-    0 6px 18px rgba(0, 0, 0, 0.88),
-    0 0 0 3px rgba(14, 13, 30, 0.92),
-    0 0 0 4.5px rgba(244, 214, 146, 0.45),
-    0 0 20px color-mix(in srgb, var(--tile-accent, #f8de9d) 45%, transparent);
-}
-
-.board-tile.astral-node .tile-art {
-  position: absolute;
-  inset: 2px;
-  border-radius: 50%;
   overflow: hidden;
+  transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.board-tile::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 40%, transparent 38%, rgba(9, 10, 22, 0.56) 100%);
+  border-radius: 6px;
+}
+
+.tile-art {
+  position: absolute;
+  inset: 0;
   z-index: 1;
 }
-.board-tile.astral-node .tile-art svg,
-.board-tile.astral-node .tile-art .asset-img {
+.tile-art svg,
+.tile-art .asset-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
-  filter: saturate(0.92) contrast(1.06) brightness(0.94);
+  filter: saturate(0.88) brightness(0.92);
 }
 
-/* 柔和暗金暗角遮罩，让贴图丝滑融入镀金星盘徽章，彻底消除生硬割裂感 */
-.node-vignette {
-  position: absolute;
-  inset: 1px;
-  border-radius: 50%;
-  z-index: 2;
-  pointer-events: none;
-  background: radial-gradient(circle at 50% 42%, transparent 40%, rgba(12, 13, 28, 0.52) 78%, rgba(8, 9, 20, 0.88) 100%);
-}
-
-.node-ring-inner {
-  position: absolute;
-  inset: 3px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 242, 204, 0.32);
-  z-index: 3;
-  pointer-events: none;
-}
-
-.node-jewel {
-  position: absolute;
-  top: -4px;
-  left: 50%;
-  transform: translateX(-50%) rotate(45deg);
-  width: 7px;
-  height: 7px;
-  border-radius: 1.5px;
-  background: var(--tile-accent, #f8de9d);
-  border: 1px solid #fff6dc;
-  box-shadow: 0 0 8px var(--tile-accent, #f8de9d);
-  z-index: 5;
-  pointer-events: none;
-}
-
-.node-fork-badge {
-  position: absolute;
-  top: -5px;
-  right: -5px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #2a1d4f, #110d24);
-  border: 1.2px solid #f8de9d;
-  color: #fff3c4;
-  font-size: 9.5px;
-  font-weight: 800;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.board-tile:hover {
+  border-color: var(--gold-bright);
   z-index: 6;
-  box-shadow: 0 0 10px rgba(248, 222, 157, 0.55);
+  transform: scale(1.06);
+  box-shadow: 0 0 16px rgba(248, 222, 157, 0.45);
 }
 
-.board-tile.astral-node:hover {
-  z-index: 16;
-}
-.board-tile.astral-node:hover .node-medallion {
-  transform: scale(1.12);
-  border-color: #fff4cc;
-  box-shadow:
-    0 6px 20px rgba(0, 0, 0, 0.85),
-    0 0 0 2.5px rgba(14, 15, 32, 0.9),
-    0 0 22px rgba(248, 222, 157, 0.7);
+.board-tile.corner {
+  border: 1.5px solid rgba(244, 212, 138, 0.85);
+  box-shadow: inset 0 0 12px rgba(248, 222, 157, 0.22);
 }
 
-.board-tile.astral-node.active-tile {
-  z-index: 12;
-}
-.board-tile.astral-node.active-tile .node-medallion {
-  border-color: #fff4cc;
-  box-shadow:
-    0 6px 20px rgba(0, 0, 0, 0.85),
-    0 0 0 3px rgba(248, 222, 157, 0.38),
-    0 0 26px rgba(248, 222, 157, 0.85);
+.board-tile.active-tile {
+  border-color: #fff3c4;
+  box-shadow: 0 0 18px rgba(248, 222, 157, 0.78);
+  z-index: 5;
 }
 
-/* 分岔口待选目标发光脉冲 */
-.board-tile.astral-node.branch-option {
-  z-index: 22;
-}
-.board-tile.astral-node.branch-option .node-medallion {
-  border-color: #fff5b8;
-  border-width: 2.4px;
-  animation: branchPulse 1.15s ease-in-out infinite;
-}
-.board-tile.astral-node.branch-option .tile-name {
-  background: linear-gradient(135deg, rgba(146, 94, 24, 0.94), rgba(88, 36, 158, 0.94));
-  border-color: #fff3b0;
-  color: #fffbeb;
-}
-.board-tile.astral-node.branch-dest .node-medallion {
-  box-shadow: 0 0 0 2.5px rgba(192, 132, 252, 0.6), 0 0 18px rgba(192, 132, 252, 0.72);
-}
-
-@keyframes branchPulse {
-  0%, 100% {
-    transform: scale(1.08);
-    box-shadow: 0 0 0 3px rgba(254, 240, 138, 0.42), 0 0 20px rgba(250, 204, 21, 0.82);
-  }
-  50% {
-    transform: scale(1.18);
-    box-shadow: 0 0 0 6px rgba(254, 240, 138, 0.25), 0 0 32px rgba(250, 204, 21, 1);
-  }
-}
-
-/* 各类功能格的独特炼金色带 */
+/* 各类功能格的柔和炼金指示色 */
 .tile-type-start { --tile-accent: #f8de9d; }
 .tile-type-draw { --tile-accent: #34d399; }
 .tile-type-event { --tile-accent: #c084fc; }
@@ -1492,47 +1295,41 @@ button:disabled {
 .tile-type-purify { --tile-accent: #e2e8f0; }
 .tile-type-altar { --tile-accent: #f59e0b; }
 
-.board-tile.astral-node .tile-name {
+.tile-name {
   position: relative;
-  z-index: 6;
-  margin-top: 2px;
+  z-index: 3;
   font-family: var(--font-serif);
   font-size: clamp(8.5px, 1.05vh, 10.5px);
   font-weight: 700;
   color: #f8ecd2;
   line-height: 1.15;
-  padding: 1.5px 6px;
-  border-radius: 999px;
-  background: rgba(10, 12, 26, 0.88);
-  border: 1px solid rgba(226, 186, 108, 0.34);
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.65);
+  padding: 2px 2px 2.5px;
+  background: linear-gradient(180deg, rgba(10, 11, 22, 0.15) 0%, rgba(10, 11, 22, 0.88) 48%, rgba(10, 11, 22, 0.96) 100%);
+  border-top: 1px solid color-mix(in srgb, var(--tile-accent, #d4a048) 38%, transparent);
   white-space: nowrap;
-  width: auto;
-  max-width: 78px;
   overflow: hidden;
   text-overflow: ellipsis;
+  width: 100%;
   text-shadow: 0 1px 2px #000;
 }
 
 /* 棋格上的 3D 琉璃棋子容器 */
-.board-tile.astral-node .tile-tokens {
+.tile-tokens {
   position: absolute;
-  left: 50%;
-  top: 42%;
-  transform: translate(-50%, -58%);
-  z-index: 8;
+  inset: 2px 2px 15px 2px;
+  z-index: 4;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: center;
-  flex-wrap: nowrap;
-  gap: 0;
+  flex-wrap: wrap;
+  gap: 1px;
   pointer-events: none;
 }
 
 .board-token {
   width: clamp(18px, 2.7vh, 27px);
   height: clamp(23px, 3.3vh, 34px);
-  margin: 0 -4px;
+  margin: 0 -3px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1553,89 +1350,25 @@ button:disabled {
   to { transform: scale(1) translateY(0); opacity: 1; }
 }
 
-/* 中央源堡星盘魔骰圣殿 */
+/* 中央 6×6 源堡灰雾长桌舞台 */
 .board-center {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: 41%;
-  height: 41%;
-  z-index: 5;
-  border-radius: 24px;
+  grid-column: 2 / 8;
+  grid-row: 2 / 8;
+  position: relative;
+  border-radius: 10px;
   background:
-    radial-gradient(circle at 50% 42%, rgba(112, 74, 178, 0.34), rgba(18, 20, 44, 0.88) 74%),
-    linear-gradient(180deg, rgba(28, 26, 56, 0.9), rgba(14, 16, 34, 0.94));
+    radial-gradient(circle at 50% 42%, rgba(92, 62, 152, 0.36), rgba(18, 20, 42, 0.92) 72%),
+    linear-gradient(180deg, rgba(28, 26, 54, 0.94), rgba(14, 16, 34, 0.96));
   background-size: cover;
   background-position: center;
-  border: 1.2px solid rgba(235, 192, 108, 0.42);
-  box-shadow:
-    0 12px 32px rgba(0, 0, 0, 0.58),
-    inset 0 0 28px rgba(139, 92, 246, 0.16);
+  border: 1.2px solid rgba(224, 182, 102, 0.42);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  padding: clamp(6px, 1.2vh, 12px);
+  padding: clamp(8px, 1.5vh, 14px);
   overflow: hidden;
-  gap: 4px;
-}
-
-/* 星轨分岔选路快捷浮条 */
-.branch-choice-bar {
-  position: relative;
-  z-index: 9;
-  width: 100%;
-  padding: 6px 8px;
-  border-radius: 12px;
-  background: linear-gradient(145deg, rgba(36, 24, 68, 0.94), rgba(16, 15, 36, 0.96));
-  border: 1.2px solid rgba(250, 214, 120, 0.75);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.62), 0 0 18px rgba(248, 222, 157, 0.24);
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-.branch-bar-head {
-  font-size: 10.5px;
-  font-weight: 700;
-  color: #fde68a;
-  text-align: center;
-}
-.branch-bar-btns {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
   gap: 6px;
-}
-.branch-pick-btn {
-  padding: 5px 7px;
-  border-radius: 8px;
-  border: 1.2px solid rgba(244, 214, 146, 0.58);
-  background: linear-gradient(145deg, rgba(66, 48, 24, 0.72), rgba(28, 22, 46, 0.92));
-  color: #fff6dc;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
-  cursor: pointer;
-  transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease;
-}
-.branch-pick-btn.lane-inner {
-  border-color: rgba(196, 148, 255, 0.72);
-  background: linear-gradient(145deg, rgba(84, 38, 146, 0.72), rgba(24, 18, 52, 0.92));
-}
-.branch-pick-btn:hover {
-  transform: translateY(-1px);
-  border-color: #fff3b0;
-  box-shadow: 0 0 14px rgba(248, 222, 157, 0.45);
-}
-.bp-title {
-  font-size: 10.5px;
-  font-weight: 800;
-  line-height: 1.2;
-}
-.bp-dest {
-  font-size: 9px;
-  color: #d8d0ec;
 }
 
 .center-sigil {
@@ -2809,21 +2542,14 @@ button:disabled {
 
   .board-frame {
     --board-size: min(calc(100dvh - 10px), 44vw);
-    --node-sz: clamp(22px, 6.2vh, 30px);
-    width: min(calc(var(--board-size) * 1.25), 50vw);
-    padding: 4px;
-    border-radius: 16px;
+    padding: 3px;
+    border-radius: 10px;
   }
 
-  .board-tile.astral-node .tile-name {
-    font-size: 7.5px;
-    padding: 1px 4px;
-    margin-top: 1px;
-    max-width: 54px;
-  }
-  .node-jewel { width: 5px; height: 5px; top: -3px; }
-  .node-fork-badge { width: 12px; height: 12px; font-size: 8px; }
-  .sefirot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .board-grid { gap: 2px; }
+  .board-tile { border-radius: 4px; padding: 0; }
+  .tile-name { font-size: 8px; }
+  .sefirot-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
 
   .center-mobile-meta {
     display: inline-block;
@@ -3174,8 +2900,10 @@ body.has-vfx-spark .fx-spark {
 .dice-3d-pedestal {
   position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 4px;
 }
 
 .view-toggle-btn {
@@ -3560,60 +3288,63 @@ body.view-25d .col-center {
 body.view-25d .board-frame {
   pointer-events: auto;
   position: relative;
-  --node-sz: clamp(36px, 5.4vh, 48px);
-  width: min(67vw, 880px);
-  height: min(58vh, 495px);
-  padding: 12px;
-  border-radius: 30px;
-  /* 不在 preserve-3d 容器上使用 backdrop-filter，避免浏览器扁平化 3D 子元素 */
-  background:
-    radial-gradient(ellipse at 50% 48%, rgba(74, 48, 138, 0.34) 0%, rgba(16, 20, 46, 0.72) 58%, rgba(9, 12, 30, 0.88) 100%);
-  border: 1.5px solid rgba(242, 208, 136, 0.56);
+  width: min(63vw, 820px);
+  height: min(55vh, 455px);
+  padding: 10px;
+  border-radius: 18px;
+  background: linear-gradient(155deg, rgba(44, 34, 24, 0.72) 0%, rgba(16, 20, 44, 0.88) 52%, rgba(40, 30, 22, 0.68) 100%);
+  border: 1.5px solid rgba(232, 196, 122, 0.56);
   box-shadow:
     0 6px 0 -1px rgba(108, 86, 48, 0.38),
-    0 34px 76px rgba(2, 4, 18, 0.86),
-    0 0 44px rgba(139, 92, 246, 0.2),
-    inset 0 1px 1px rgba(255, 246, 214, 0.32),
-    inset 0 0 42px rgba(8, 10, 28, 0.78);
+    0 34px 72px rgba(2, 4, 18, 0.82),
+    inset 0 1px 1px rgba(255, 246, 214, 0.3),
+    inset 0 0 32px rgba(139, 92, 246, 0.16);
   transform-style: preserve-3d;
   transform: rotateX(var(--tilt-rx, 21deg)) rotateY(var(--tilt-ry, 0deg));
   transition: transform 0.24s ease-out;
 }
 
 body.view-25d .board-grid {
+  gap: 5px;
   transform-style: preserve-3d;
 }
 
-body.view-25d .board-tile.astral-node {
+body.view-25d .board-tile {
+  border-radius: 8px;
+  background: rgba(16, 22, 52, 0.74);
+  border: 1px solid rgba(236, 198, 122, 0.44);
+  overflow: visible;
   transform-style: preserve-3d;
 }
 
-body.view-25d .board-tile.astral-node:hover .node-medallion {
-  transform: translateZ(12px) scale(1.14);
-  border-color: #fff3c4;
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.85), 0 0 24px rgba(248, 222, 157, 0.72);
+body.view-25d .tile-art {
+  border-radius: 7px;
+  overflow: hidden;
 }
 
-body.view-25d .board-tile.astral-node.active-tile .node-medallion {
-  border-color: #fff2bd;
-  box-shadow: 0 0 24px rgba(248, 222, 157, 0.85), 0 0 0 3px rgba(248, 222, 157, 0.32);
+body.view-25d .board-tile:hover {
+  transform: translateZ(12px) scale(1.05);
+  border-color: #fff2c6;
+  box-shadow: 0 0 22px rgba(248, 222, 157, 0.65);
+  z-index: 12;
 }
 
-body.view-25d .board-tile.astral-node .tile-name {
+body.view-25d .board-tile.active-tile {
+  border-color: #fff0bd;
+  box-shadow: 0 0 22px rgba(248, 222, 157, 0.8), inset 0 0 14px rgba(248, 222, 157, 0.35);
+}
+
+body.view-25d .tile-name {
+  border-radius: 0 0 7px 7px;
   font-family: var(--font-sans);
-  font-size: clamp(9px, 1.15vh, 11px);
+  font-size: clamp(9.5px, 1.2vh, 11px);
   font-weight: 700;
   letter-spacing: 0.35px;
-  padding: 1.5px 7px;
-  background: rgba(9, 13, 30, 0.9);
-  border-color: rgba(244, 214, 146, 0.4);
+  padding: 2px 2px 3px;
 }
 
-/* 4 枚垂直站立于星盘圆盘节点上的立体发光琉璃棋子 */
-body.view-25d .board-tile.astral-node .tile-tokens {
-  left: 50%;
-  top: 40%;
-  transform: translate(-50%, -62%);
+body.view-25d .tile-tokens {
+  inset: 0;
   overflow: visible;
   transform-style: preserve-3d;
   display: flex;
@@ -3621,6 +3352,7 @@ body.view-25d .board-tile.astral-node .tile-tokens {
   align-items: flex-end;
   justify-content: center;
   gap: 0;
+  padding-bottom: 14px;
 }
 
 body.view-25d .board-token {
@@ -3682,11 +3414,9 @@ body.view-25d .board-token.is-current svg {
   50% { transform: translateZ(22px) rotateX(calc(var(--tilt-rx, 21deg) * -1)) scale(1.32); }
 }
 
-/* 中央星盘悬浮红宝石魔骰圣殿 */
+/* 中央 6×6 透明星云内场 + 悬浮魔骰 */
 body.view-25d .board-center {
-  width: 40%;
-  height: 41%;
-  border-radius: 26px;
+  border-radius: 12px;
   background: radial-gradient(circle at 50% 48%, rgba(118, 76, 210, 0.24) 0%, rgba(14, 18, 44, 0.56) 66%, rgba(8, 11, 28, 0.72) 100%) !important;
   border: 1px solid rgba(242, 208, 136, 0.34);
   box-shadow: inset 0 0 32px rgba(10, 14, 38, 0.65), inset 0 1px 0 rgba(255, 246, 214, 0.18);

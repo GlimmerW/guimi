@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0b0d17" />
   <title>诡秘之主 · 神之阶梯 | 22途径塔罗棋盘卡牌</title>
-  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/style.css?v=20261229a" />
 </head>
-<body class="view-25d">
+<body>
   <!-- 背景神秘学氛围层：深空星云 + 流动灰雾 + 发丝鎏金星盘星座线 -->
   <div class="ambient-layer" aria-hidden="true">
     <div class="ambient-cosmic-bg"></div>
@@ -202,16 +202,13 @@
         </div>
       </aside>
 
-      <!-- 中栏：星界占星盘多分支地图（26 节点 · 4 处战略分叉秘径）+ 中心灰雾魔骰舞台 -->
+      <!-- 中栏：满高正方形 8×8 外圈 28 格大地图 + 中心灰雾掷骰舞台 -->
       <main class="col-center">
         <div class="board-frame">
           <div id="board-grid" class="board-grid">
-            <!-- 星盘底纹与外环/内径发光星轨 SVG 层 -->
-            <svg id="board-paths-svg" class="board-paths-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <!-- 28 个外圈格子由 ui.js 渲染 -->
 
-            <!-- 26 个星盘秘境节点由 ui.js 渲染 -->
-
-            <!-- 中央源堡星盘魔骰舞台 -->
+            <!-- 中央 6×6 源堡灰雾长桌舞台 -->
             <div class="board-center">
               <svg class="center-sigil" viewBox="0 0 300 300" fill="none" aria-hidden="true">
                 <circle cx="150" cy="150" r="134" stroke="rgba(224,182,102,0.16)" stroke-width="1" stroke-dasharray="5 6"/>
@@ -255,9 +252,6 @@
                   <button type="button" class="ctrl-num" data-num="6">6</button>
                 </div>
               </div>
-
-              <!-- 星轨分岔口实时选路条（抵达分叉口时出现，也可直接点击棋盘发光节点） -->
-              <div id="branch-choice-bar" class="branch-choice-bar hidden"></div>
 
               <!-- 最新格子 / 命运事件播报条 -->
               <div id="event-banner" class="event-banner">
@@ -353,12 +347,12 @@
   </div>
 
   <!-- 按依赖顺序加载经典脚本（支持直接双击 file:// 打开，无需构建服务器） -->
-  <script defer src="js/pathways.js"></script>
-  <script defer src="js/board.js"></script>
-  <script defer src="js/asset_config.js"></script>
-  <script defer src="js/art.js"></script>
-  <script defer src="js/sfx.js"></script>
-  <script defer src="js/engine.js"></script>
-  <script defer src="js/ui.js"></script>
+  <script defer src="js/pathways.js?v=20261229a"></script>
+  <script defer src="js/board.js?v=20261229a"></script>
+  <script defer src="js/asset_config.js?v=20261229a"></script>
+  <script defer src="js/art.js?v=20261229a"></script>
+  <script defer src="js/sfx.js?v=20261229a"></script>
+  <script defer src="js/engine.js?v=20261229a"></script>
+  <script defer src="js/ui.js?v=20261229a"></script>
 </body>
 </html>

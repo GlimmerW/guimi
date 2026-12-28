@@ -40,7 +40,7 @@ window.Guimi = window.Guimi || {};
     portraitDismissed: false,
     tileToastTimer: null,
     inspectedPlayerId: null,
-    viewMode: '25d',
+    viewMode: 'topdown',
     lastRivalsSig: '',
     lastSelfSig: '',
     lastHandSig: '',
@@ -217,19 +217,15 @@ window.Guimi = window.Guimi || {};
       card.className = 'sefirah-card' + (isSel ? ' selected' : '');
       card.style.setProperty('--sf-color', grp.color || '#f8de9d');
 
-      var chipsHtml = members.map(function (p) {
-        return '<span class="sf-path-pill">' + escapeHtml(p.name) + '</span>';
-      }).join('');
+      var namesLine = members.map(function (p) { return p.name; }).join(' · ');
 
       card.innerHTML =
         '<div class="sf-top">' +
           '<span class="sf-dot"></span>' +
           '<span class="sf-name">' + escapeHtml(grp.sefirah) + '</span>' +
-          '<span class="sf-count">' + members.length + '途</span>' +
-          '<span class="sf-check">' + (isSel ? '✓' : '+') + '</span>' +
+          '<span class="sf-check">' + (isSel ? '✓' : '') + '</span>' +
         '</div>' +
-        '<div class="sf-goo">' + escapeHtml(grp.gooName) + '</div>' +
-        '<div class="sf-paths">' + chipsHtml + '</div>';
+        '<div class="sf-paths-text">' + escapeHtml(namesLine) + '</div>';
 
       card.addEventListener('click', function () {
         G.SFX.click();
@@ -313,114 +309,28 @@ window.Guimi = window.Guimi || {};
     return G.getPathwaysBySefirot(lobbyState.selectedSefirot);
   }
 
-  // ==================== 多分支星盘棋盘一次性构建 ====================
-
-  function buildEdgeCurveData(fromTile, toTile, lane) {
-    var x1 = fromTile.x, y1 = fromTile.y;
-    var x2 = toTile.x, y2 = toTile.y;
-    var mx = (x1 + x2) / 2;
-    var my = (y1 + y2) / 2;
-    // 向棋盘中心轻微弯曲，呈现星盘星轨弧度
-    var bend = lane === 'inner' ? 0.08 : -0.04;
-    var cx = mx + (50 - mx) * bend;
-    var cy = my + (50 - my) * bend;
-    var px = 0.25 * x1 + 0.5 * cx + 0.25 * x2;
-    var py = 0.25 * y1 + 0.5 * cy + 0.25 * y2;
-    var ang = Math.atan2(y2 - y1, x2 - x1) * (180 / Math.PI);
-    return {
-      d: 'M ' + x1 + ' ' + y1 + ' Q ' + cx.toFixed(2) + ' ' + cy.toFixed(2) + ' ' + x2 + ' ' + y2,
-      mx: px.toFixed(2),
-      my: py.toFixed(2),
-      ang: ang.toFixed(1)
-    };
-  }
-
-  function renderBoardPathsSvg() {
-    var svg = $('board-paths-svg');
-    if (!svg) return;
-
-    var parts = [
-      '<defs>' +
-        '<radialGradient id="astrolabeBgGlow" cx="50%" cy="50%" r="55%">' +
-          '<stop offset="0%" stop-color="rgba(139,92,246,0.16)"/>' +
-          '<stop offset="58%" stop-color="rgba(34,28,68,0.08)"/>' +
-          '<stop offset="100%" stop-color="rgba(10,12,28,0)"/>' +
-        '</radialGradient>' +
-        '<filter id="starGlow" x="-20%" y="-20%" width="140%" height="140%">' +
-          '<feGaussianBlur stdDeviation="0.45" result="blur"/>' +
-          '<feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>' +
-        '</filter>' +
-      '</defs>',
-      // 星盘装饰底纹：香槟金同心星轨 + 四方罗盘十字线
-      '<rect x="0" y="0" width="100" height="100" fill="url(#astrolabeBgGlow)"/>',
-      '<ellipse cx="50" cy="50" rx="43.5" ry="42.5" fill="none" stroke="rgba(244,214,146,0.13)" stroke-width="0.22" stroke-dasharray="1.2 1.8"/>',
-      '<ellipse cx="50" cy="50" rx="31" ry="30" fill="none" stroke="rgba(192,132,252,0.14)" stroke-width="0.2" stroke-dasharray="0.8 1.5"/>',
-      '<line x1="8" y1="50" x2="92" y2="50" stroke="rgba(244,214,146,0.07)" stroke-width="0.18"/>',
-      '<line x1="50" y1="6" x2="50" y2="94" stroke="rgba(244,214,146,0.07)" stroke-width="0.18"/>',
-      '<line x1="14" y1="16" x2="86" y2="84" stroke="rgba(192,132,252,0.06)" stroke-width="0.16"/>',
-      '<line x1="86" y1="16" x2="14" y2="84" stroke="rgba(192,132,252,0.06)" stroke-width="0.16"/>'
-    ];
-
-    (G.BOARD_EDGES || []).forEach(function (edge) {
-      var fromT = G.BOARD_TILES[edge.from];
-      var toT = G.BOARD_TILES[edge.to];
-      if (!fromT || !toT) return;
-      var curve = buildEdgeCurveData(fromT, toT, edge.lane);
-      var edgeId = 'edge-' + edge.from + '-' + edge.to;
-      parts.push(
-        '<g class="board-edge-group lane-' + edge.lane + '" id="' + edgeId + '" data-from="' + edge.from + '" data-to="' + edge.to + '">' +
-          '<path class="board-edge-glow" d="' + curve.d + '" />' +
-          '<path class="board-edge-line" d="' + curve.d + '" />' +
-          '<polygon class="board-edge-arrow" points="-0.9,-0.55 1.15,0 -0.9,0.55" transform="translate(' + curve.mx + ',' + curve.my + ') rotate(' + curve.ang + ')" />' +
-        '</g>'
-      );
-    });
-
-    svg.innerHTML = parts.join('');
-  }
+  // ==================== 28格经典环形棋盘一次性构建 ====================
 
   function buildBoardSkeleton() {
     var grid = $('board-grid');
     var oldTiles = grid.querySelectorAll('.board-tile');
     for (var i = 0; i < oldTiles.length; i++) oldTiles[i].remove();
 
-    renderBoardPathsSvg();
-
     var centerEl = grid.querySelector('.board-center');
 
     for (var idx = 0; idx < G.BOARD_TILES.length; idx++) {
       (function (tile) {
+        var coord = G.BOARD_COORDS[tile.index];
         var el = document.createElement('div');
-        el.className = 'board-tile astral-node tile-type-' + tile.type +
-          (tile.hub ? ' corner is-hub' : '') +
-          (tile.fork ? ' is-fork' : '') +
-          (tile.lane === 'inner' ? ' lane-inner' : ' lane-outer');
+        el.className = 'board-tile tile-type-' + tile.type + (tile.corner ? ' corner' : '');
         el.id = 'tile-' + tile.index;
-        el.style.left = tile.x + '%';
-        el.style.top = tile.y + '%';
+        el.style.gridRow = String(coord.row);
+        el.style.gridColumn = String(coord.col);
         el.innerHTML =
-          '<div class="node-medallion">' +
-            '<div class="tile-art">' + G.ART.tileScene(tile) + '</div>' +
-            '<span class="node-vignette" aria-hidden="true"></span>' +
-            '<span class="node-ring-inner" aria-hidden="true"></span>' +
-            '<span class="node-jewel" aria-hidden="true"></span>' +
-            (tile.fork ? '<span class="node-fork-badge" title="星轨分岔口：可自选路线">⑂</span>' : '') +
-          '</div>' +
+          '<div class="tile-art">' + G.ART.tileScene(tile) + '</div>' +
           '<div class="tile-tokens" id="tile-tokens-' + tile.index + '"></div>' +
           '<span class="tile-name">' + escapeHtml(tile.shortName) + '</span>';
         el.addEventListener('click', function () {
-          // 若当前正处于分岔口选路，点击发光分叉节点直接选中该路线！
-          var bc = engine && engine.state && engine.state.branchChoice;
-          if (bc && engine.state.phase === 'choosing_branch') {
-            var matched = bc.options.find(function (o) {
-              return o.nextPos === tile.index || o.destPos === tile.index;
-            });
-            if (matched) {
-              G.SFX.click();
-              engine.chooseBranch(matched.nextPos);
-              return;
-            }
-          }
           G.SFX.click();
           showTileToast(tile);
         });
@@ -932,39 +842,12 @@ window.Guimi = window.Guimi || {};
   }
 
   function renderBoardTokens(state, curPlayer) {
-    var bc = state.phase === 'choosing_branch' ? state.branchChoice : null;
-    var optionNextMap = {};
-    var optionDestMap = {};
-    if (bc && bc.options) {
-      bc.options.forEach(function (o) {
-        optionNextMap[o.nextPos] = o;
-        optionDestMap[o.destPos] = o;
-      });
-    }
-
     for (var i = 0; i < G.BOARD_TILES.length; i++) {
       var tileEl = $('tile-' + i);
       var tokWrap = $('tile-tokens-' + i);
       if (!tileEl || !tokWrap) continue;
       tileEl.classList.toggle('active-tile', !!(curPlayer && curPlayer.pos === i));
-      tileEl.classList.toggle('branch-option', !!optionNextMap[i]);
-      tileEl.classList.toggle('branch-dest', !!(optionDestMap[i] && !optionNextMap[i]));
       tokWrap.innerHTML = '';
-    }
-
-    // 高亮可选分叉星轨连线或 AI 刚选中的分叉星轨
-    var svg = $('board-paths-svg');
-    if (svg) {
-      var aiEdge = state.aiChosenEdge;
-      var groups = svg.querySelectorAll('.board-edge-group');
-      for (var g = 0; g < groups.length; g++) {
-        var grp = groups[g];
-        var fromId = parseInt(grp.getAttribute('data-from'), 10);
-        var toId = parseInt(grp.getAttribute('data-to'), 10);
-        var isChoiceEdge = !!(bc && fromId === bc.fromPos && optionNextMap[toId]);
-        var isAiEdge = !!(aiEdge && fromId === aiEdge.from && toId === aiEdge.to);
-        grp.classList.toggle('edge-choice', isChoiceEdge || isAiEdge);
-      }
     }
 
     for (var pIdx = 0; pIdx < state.players.length; pIdx++) {
@@ -1042,11 +925,6 @@ window.Guimi = window.Guimi || {};
       phaseHint.textContent = curPlayer.controlDice
         ? '可随机掷骰，或点击下方 1~6 发动「命运控骰」！'
         : '掷骰前可先点击手牌服食晋升、发动奇物或熔炼';
-    } else if (state.phase === 'choosing_branch' && state.branchChoice) {
-      rollLbl.innerHTML = ico('map') + ' 请选择分叉路线';
-      if (rollFpLbl) rollFpLbl.innerHTML = ico('map') + ' 选路中';
-      if (rollFpSub) rollFpSub.textContent = '余 ' + state.branchChoice.remainingSteps + ' 步';
-      phaseHint.textContent = '抵达「' + state.branchChoice.fromName + '」，请点击发光星标或下方路线按钮';
     } else if (state.phase === 'moving') {
       rollLbl.innerHTML = ico('step') + ' 棋子移动中';
       if (rollFpLbl) rollFpLbl.innerHTML = ico('step') + ' 移动中';
@@ -1066,32 +944,6 @@ window.Guimi = window.Guimi || {};
 
     // 命运控骰面板（仅人类且轮到掷骰且有控骰标记时展开）
     ctrlBar.classList.toggle('hidden', !(canRollNow && curPlayer.controlDice));
-
-    // 星轨分岔口选路面板
-    var branchBar = $('branch-choice-bar');
-    if (branchBar) {
-      var bc = (state.phase === 'choosing_branch' && state.branchChoice) ? state.branchChoice : null;
-      branchBar.classList.toggle('hidden', !bc);
-      if (bc) {
-        branchBar.innerHTML =
-          '<div class="branch-bar-head">✦ 命运分岔 · 剩余 <strong>' + bc.remainingSteps + '</strong> 步（可点发光节点或按钮）</div>' +
-          '<div class="branch-bar-btns"></div>';
-        var btnWrap = branchBar.querySelector('.branch-bar-btns');
-        bc.options.forEach(function (opt) {
-          var b = document.createElement('button');
-          b.type = 'button';
-          b.className = 'branch-pick-btn lane-' + (opt.lane || 'outer');
-          b.innerHTML =
-            '<span class="bp-title">' + escapeHtml(opt.label) + '</span>' +
-            '<span class="bp-dest">落点：' + escapeHtml(opt.destName) + '</span>';
-          b.addEventListener('click', function () {
-            G.SFX.click();
-            engine.chooseBranch(opt.nextPos);
-          });
-          btnWrap.appendChild(b);
-        });
-      }
-    }
 
     // 最新事件播报条（内容更新时高亮闪烁提示，不漏看 AI 操作）
     var banner = $('event-banner');
@@ -1769,7 +1621,6 @@ window.Guimi = window.Guimi || {};
             '<li>开局每人摸 <strong>3 张途径牌</strong>（保底至少 1 张序列9）。</li>' +
             '<li>每回合：可先晋升/用奇物/熔炼 ➔ <strong>掷骰或命运控骰(1~6)</strong> ➔ 触发落点 ➔ 再次晋升/用牌 ➔ 结束回合（手牌上限 8 张）。</li>' +
             '<li>经过「灰雾之上」起点摸 1 牌且理智 +1；停留摸 2 牌并回满理智。</li>' +
-            '<li>星盘地图含 <strong>4 处战略分岔口</strong>（星灵岔口 / 日记岔口 / 占卜岔口 / 旅门岔口），途经时可自由选择「外环主道」或切入「内径秘道」！</li>' +
           '</ul>' +
         '</div>' +
         '<div class="rule-block">' +
@@ -1838,14 +1689,14 @@ window.Guimi = window.Guimi || {};
   }
 
   function applyViewMode(mode) {
-    uiState.viewMode = mode === 'topdown' ? 'topdown' : '25d';
+    uiState.viewMode = mode === '25d' ? '25d' : 'topdown';
     var is25d = uiState.viewMode === '25d';
     document.body.classList.toggle('view-25d', is25d);
     var btn = $('btn-view-mode');
     if (btn) btn.innerHTML = is25d ? (ico('map') + ' 切俯视') : (ico('cosmos') + ' 2.5D席位');
     var mBtn = $('m-btn-view');
     if (mBtn) mBtn.innerHTML = is25d ? ico('map') : ico('cosmos');
-    try { localStorage.setItem('guimi_view_mode', uiState.viewMode); } catch (e) {}
+    try { localStorage.setItem('guimi_view_mode_v2', uiState.viewMode); } catch (e) {}
   }
 
   function toggleViewMode() {
@@ -2076,8 +1927,8 @@ window.Guimi = window.Guimi || {};
     engine = new G.Engine(renderGame);
     G.gameEngine = engine;
     if (G.ART && G.ART.hydrateStaticIcons) G.ART.hydrateStaticIcons();
-    var savedView = '25d';
-    try { savedView = localStorage.getItem('guimi_view_mode') || '25d'; } catch (e) {}
+    var savedView = 'topdown';
+    try { savedView = localStorage.getItem('guimi_view_mode_v2') || 'topdown'; } catch (e) {}
     applyViewMode(savedView);
     applyExternalAssets();
     bindEvents();

@@ -12,6 +12,7 @@ window.Guimi = window.Guimi || {};
   'use strict';
 
   var MAX_HAND = 8;
+  var BOARD_LEN = 28;
 
   var RELIC_DEFS = {
     fate_dice: {
@@ -88,8 +89,6 @@ window.Guimi = window.Guimi || {};
       fxSeq: 0,
       lastFx: null,
       pendingPrompt: null,
-      branchChoice: null,
-      aiChosenEdge: null,
       winner: null,
       victoryInfo: null,
       chainDepth: 0,
@@ -324,8 +323,6 @@ window.Guimi = window.Guimi || {};
       fxSeq: 0,
       lastFx: null,
       pendingPrompt: null,
-      branchChoice: null,
-      aiChosenEdge: null,
       winner: null,
       victoryInfo: null,
       chainDepth: 0,
@@ -375,8 +372,6 @@ window.Guimi = window.Guimi || {};
     this.clearTimers();
     this.state.phase = 'setup';
     this.state.pendingPrompt = null;
-    this.state.branchChoice = null;
-    this.state.aiChosenEdge = null;
     this.emit();
   };
 
@@ -661,8 +656,7 @@ window.Guimi = window.Guimi || {};
       (this.state.phase === 'pre_roll' || this.state.phase === 'post_roll') &&
       this.currentPlayer() &&
       this.currentPlayer().id === player.id &&
-      !this.state.pendingPrompt &&
-      !this.state.branchChoice
+      !this.state.pendingPrompt
     );
   };
 
@@ -784,7 +778,6 @@ window.Guimi = window.Guimi || {};
     this.clearTimers();
     this.state.phase = 'gameover';
     this.state.pendingPrompt = null;
-    this.state.branchChoice = null;
     this.state.winner = player;
     this.state.victoryInfo = {
       tier: 'true_god',
@@ -1037,23 +1030,7 @@ window.Guimi = window.Guimi || {};
     var self = this;
     var remaining = Math.abs(steps);
     var dir = steps >= 0 ? 1 : -1;
-    var stepDelay = player.isAI ? 340 : 240;
-
-    function advanceTo(nextPos) {
-      self.state.aiChosenEdge = null;
-      player.pos = nextPos;
-      remaining--;
-
-      // 经过起点格「灰雾之上」
-      if (dir > 0 && player.pos === 0 && remaining > 0) {
-        self.drawCards(player, 1);
-        self.changeSanity(player, 1);
-        self.log('🌫️ ' + player.name + ' 经过「灰雾之上」，理智+1 并摸 1 张牌。', 'good');
-      }
-
-      self.emit();
-      self._schedule(stepOnce, stepDelay);
-    }
+    var stepDelay = player.isAI ? 340 : 220;
 
     function stepOnce() {
       if (remaining <= 0) {
@@ -1078,85 +1055,21 @@ window.Guimi = window.Guimi || {};
         return;
       }
 
-      if (dir < 0) {
-        advanceTo(G.getPrevTile(player.pos));
-        return;
+      player.pos = (player.pos + dir + BOARD_LEN) % BOARD_LEN;
+      remaining--;
+
+      // 经过起点格「灰雾之上」
+      if (dir > 0 && player.pos === 0 && remaining > 0) {
+        self.drawCards(player, 1);
+        self.changeSanity(player, 1);
+        self.log('🌫️ ' + player.name + ' 经过「灰雾之上」，理智+1 并摸 1 张牌。', 'good');
       }
 
-      var candidates = G.getNextTiles(player.pos);
-      if (candidates.length === 1) {
-        advanceTo(candidates[0]);
-        return;
-      }
-
-      // 抵达星轨分岔口！
-      if (player.isAI) {
-        var bestNext = self._aiChooseBranch(player, candidates, remaining);
-        var curTile = G.BOARD_TILES[player.pos];
-        var bLabel = (curTile && curTile.branchNames && curTile.branchNames[bestNext])
-          ? curTile.branchNames[bestNext]
-          : G.BOARD_TILES[bestNext].name;
-        self.state.aiChosenEdge = { from: player.pos, to: bestNext };
-        self.log('🧭 ' + player.name + ' 在「' + curTile.name + '」选择了【' + bLabel + '】！', 'info');
-        self._setBanner('🧭', player.name + ' 分叉选路', '在「' + curTile.name + '」切入【' + bLabel + '】', 'good');
-        self.emit();
-        self._schedule(function () {
-          advanceTo(bestNext);
-        }, 680);
-        return;
-      }
-
-      // 人类玩家直接在棋盘上选择分叉方向（不遮挡地图）
-      var forkTile = G.BOARD_TILES[player.pos];
-      self.state.phase = 'choosing_branch';
-      self.state.branchChoice = {
-        playerId: player.id,
-        fromPos: player.pos,
-        fromName: forkTile ? forkTile.name : '星轨分岔口',
-        remainingSteps: remaining,
-        options: candidates.map(function (nextIdx) {
-          var t = G.BOARD_TILES[nextIdx];
-          var previewIdx = nextIdx;
-          var hops = remaining - 1;
-          while (hops > 0) {
-            var nxt = G.getNextTiles(previewIdx);
-            previewIdx = nxt[0];
-            hops--;
-          }
-          var destTile = G.BOARD_TILES[previewIdx];
-          return {
-            nextPos: nextIdx,
-            lane: t.lane,
-            label: (forkTile && forkTile.branchNames && forkTile.branchNames[nextIdx]) || t.name,
-            firstTileName: t.shortName,
-            destPos: previewIdx,
-            destName: destTile ? destTile.shortName : ''
-          };
-        }),
-        onPick: function (chosenNextPos) {
-          self.state.branchChoice = null;
-          self.state.phase = 'moving';
-          var chosenLabel = (forkTile && forkTile.branchNames && forkTile.branchNames[chosenNextPos])
-            ? forkTile.branchNames[chosenNextPos]
-            : G.BOARD_TILES[chosenNextPos].name;
-          self.log('🧭 ' + player.name + ' 选择路线：【' + chosenLabel + '】。', 'info');
-          advanceTo(chosenNextPos);
-        }
-      };
       self.emit();
+      self._schedule(stepOnce, stepDelay);
     }
 
     stepOnce();
-  };
-
-  Engine.prototype.chooseBranch = function (nextPos) {
-    var bc = this.state.branchChoice;
-    if (!bc || this.state.phase !== 'choosing_branch') return false;
-    var valid = bc.options.some(function (o) { return o.nextPos === nextPos; });
-    if (!valid) return false;
-    var fn = bc.onPick;
-    if (typeof fn === 'function') fn(nextPos);
-    return true;
   };
 
   // ==================== 28 格落点结算 ====================
@@ -1282,7 +1195,7 @@ window.Guimi = window.Guimi || {};
         return this._resolveBlackMarket(player, tile, done);
 
       case 'altar': {
-        if (tile.altarKind === 'sefirah') {
+        if (tile.index === 14) {
           var c = this.drawCards(player, 1, { preferHigh: true })[0];
           this.log('👑 ' + player.name + ' 朝拜「源质祭坛」，获得高阶特性补给【' + this.formatCardName(c) + '】！', 'epic');
         } else {
@@ -1861,41 +1774,12 @@ window.Guimi = window.Guimi || {};
     return sc;
   };
 
-  Engine.prototype._aiEvaluateBranchFrom = function (player, startPos, stepsLeft, passedStart) {
-    if (stepsLeft <= 0) {
-      return this._scoreTileForAI(player, startPos, passedStart);
-    }
-    var nexts = G.getNextTiles(startPos);
-    var best = -9999;
-    for (var i = 0; i < nexts.length; i++) {
-      var nPos = nexts[i];
-      var pass0 = passedStart || (nPos === 0 && stepsLeft > 1);
-      var sc = this._aiEvaluateBranchFrom(player, nPos, stepsLeft - 1, pass0);
-      if (sc > best) best = sc;
-    }
-    return best;
-  };
-
-  Engine.prototype._aiChooseBranch = function (player, candidates, remainingSteps) {
-    var bestPos = candidates[0];
-    var bestScore = -9999;
-    for (var i = 0; i < candidates.length; i++) {
-      var cPos = candidates[i];
-      var pass0 = (cPos === 0 && remainingSteps > 1);
-      var sc = this._aiEvaluateBranchFrom(player, cPos, remainingSteps - 1, pass0);
-      if (sc > bestScore) {
-        bestScore = sc;
-        bestPos = cPos;
-      }
-    }
-    return bestPos;
-  };
-
   Engine.prototype._aiPickBestControlledRoll = function (player) {
     var bestStep = 1;
-    var bestScore = -9999;
+    var bestScore = -999;
     for (var s = 1; s <= 6; s++) {
-      var sc = this._aiEvaluateBranchFrom(player, player.pos, s, false);
+      var dest = (player.pos + s) % BOARD_LEN;
+      var sc = this._scoreTileForAI(player, dest, player.pos + s >= BOARD_LEN);
       if (sc > bestScore) { bestScore = sc; bestStep = s; }
     }
     return bestStep;
