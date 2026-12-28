@@ -13,13 +13,13 @@ window.Guimi = window.Guimi || {};
     { name: '阿蒙',   isAI: true,  color: '#f43f5e', avatar: '🧐' }
   ];
 
-  // 大厅配置状态
+  // 大厅配置状态（默认全部 9 大源质 · 22 条途径全开）
   var lobbyState = {
     playerCount: 4,
     roster: DEFAULT_ROSTER.map(function (r) { return Object.assign({}, r); }),
-    selectedPresetId: 'lotm_trio',
+    selectedSefirot: G.SEFIROT_ORDER ? G.SEFIROT_ORDER.slice() : Object.keys(G.SEFIROT_GROUPS),
     customMode: false,
-    customPathways: ['fool', 'error', 'door']
+    customPathways: G.ALL_PATHWAY_IDS ? G.ALL_PATHWAY_IDS.slice() : ['fool', 'error', 'door']
   };
 
   // UI 局部状态
@@ -127,13 +127,13 @@ window.Guimi = window.Guimi || {};
       })(idx);
     }
 
-    // 预设模式 vs 自定义22途径模式
+    // 源质多选模式（默认） vs 单条途径精细微调模式
     var toggleBtn = $('btn-toggle-custom');
     var presetsGrid = $('lobby-presets-grid');
     var customPicker = $('lobby-custom-picker');
 
     toggleBtn.classList.toggle('active', lobbyState.customMode);
-    toggleBtn.innerHTML = lobbyState.customMode ? '↩ 返回预设池' : (ico('sliders') + ' 自选22途径');
+    toggleBtn.innerHTML = lobbyState.customMode ? '↩ 按源质选择' : (ico('sliders') + ' 单途微调');
 
     if (lobbyState.customMode) {
       presetsGrid.classList.add('hidden');
@@ -142,70 +142,144 @@ window.Guimi = window.Guimi || {};
     } else {
       presetsGrid.classList.remove('hidden');
       customPicker.classList.add('hidden');
-      renderPresetCards();
+      renderSefirotPicker();
     }
 
-    // 校验开始按钮
+    // 校验开始按钮（至少选择 2 条途径）
+    var chosenCount = getChosenPathwaysForStart().length;
     var startBtn = $('btn-start-game');
-    if (lobbyState.customMode && (lobbyState.customPathways.length < 3 || lobbyState.customPathways.length > 6)) {
-      startBtn.disabled = true;
-    } else {
-      startBtn.disabled = false;
-    }
+    startBtn.disabled = chosenCount < 2;
   }
 
-  function renderPresetCards() {
-    var grid = $('lobby-presets-grid');
-    grid.innerHTML = '';
-    for (var i = 0; i < G.PRESET_POOLS.length; i++) {
-      (function (preset) {
-        var btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'preset-card' + (lobbyState.selectedPresetId === preset.id ? ' selected' : '');
-        var chipsHtml = '';
-        if (preset.pathways.length > 0) {
-          chipsHtml = preset.pathways.map(function (pid) {
-            var p = G.PATHWAY_MAP[pid];
-            return '<span class="mini-path-chip">' + richHtml(p.symbol + ' ' + p.name) + '</span>';
-          }).join('');
-        } else {
-          chipsHtml = '<span class="mini-path-chip">' + ico('dice') + ' 每局从22条随机抽取4条</span>';
-        }
-        btn.innerHTML =
-          '<div class="preset-emblem">' + G.ART.presetEmblem(preset.id) + '</div>' +
-          '<div class="preset-body">' +
-            '<div class="preset-top">' +
-              '<span class="preset-name">' + escapeHtml(preset.name) + '</span>' +
-              '<span class="preset-badge">' + escapeHtml(preset.badge) + '</span>' +
-            '</div>' +
-            '<div class="preset-desc">' + escapeHtml(preset.desc) + '</div>' +
-            '<div class="preset-icons">' + chipsHtml + '</div>' +
-          '</div>';
+  function syncPathwaysFromSefirot() {
+    lobbyState.customPathways = G.getPathwaysBySefirot(lobbyState.selectedSefirot);
+  }
 
-        btn.addEventListener('click', function () {
-          G.SFX.click();
-          lobbyState.selectedPresetId = preset.id;
-          renderLobby();
-        });
-        grid.appendChild(btn);
-      })(G.PRESET_POOLS[i]);
-    }
+  function syncSefirotFromPathways() {
+    var set = {};
+    lobbyState.customPathways.forEach(function (pid) { set[pid] = true; });
+    lobbyState.selectedSefirot = (G.SEFIROT_ORDER || Object.keys(G.SEFIROT_GROUPS)).filter(function (gId) {
+      var members = G.PATHWAYS.filter(function (p) { return p.group === gId; });
+      return members.length > 0 && members.every(function (p) { return !!set[p.id]; });
+    });
+  }
+
+  function renderSefirotPicker() {
+    var wrap = $('lobby-presets-grid');
+    wrap.innerHTML = '';
+
+    var order = G.SEFIROT_ORDER || Object.keys(G.SEFIROT_GROUPS);
+    var activePaths = G.getPathwaysBySefirot(lobbyState.selectedSefirot);
+    var isAll = lobbyState.selectedSefirot.length === order.length;
+
+    var toolbar = document.createElement('div');
+    toolbar.className = 'sefirot-toolbar';
+    toolbar.innerHTML =
+      '<div class="sefirot-quick-btns">' +
+        '<button type="button" class="quick-pool-btn' + (isAll ? ' active' : '') + '" data-q="all">✦ 全部22途径</button>' +
+        '<button type="button" class="quick-pool-btn" data-q="lotm">源堡三途</button>' +
+        '<button type="button" class="quick-pool-btn" data-q="random">🎲 随机3源质</button>' +
+        '<button type="button" class="quick-pool-btn ghost" data-q="clear">清空</button>' +
+      '</div>' +
+      '<span class="gold-tag">已选 ' + lobbyState.selectedSefirot.length + '/9 源质 · ' + activePaths.length + ' 途径</span>';
+
+    toolbar.querySelectorAll('.quick-pool-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        G.SFX.click();
+        var q = btn.getAttribute('data-q');
+        if (q === 'all') {
+          lobbyState.selectedSefirot = order.slice();
+        } else if (q === 'lotm') {
+          lobbyState.selectedSefirot = ['sefirah_castle'];
+        } else if (q === 'random') {
+          var shuffled = order.slice().sort(function () { return Math.random() - 0.5; });
+          lobbyState.selectedSefirot = shuffled.slice(0, 3);
+        } else if (q === 'clear') {
+          lobbyState.selectedSefirot = [];
+        }
+        syncPathwaysFromSefirot();
+        renderLobby();
+      });
+    });
+    wrap.appendChild(toolbar);
+
+    var grid = document.createElement('div');
+    grid.className = 'sefirot-grid';
+
+    order.forEach(function (gId) {
+      var grp = G.SEFIROT_GROUPS[gId];
+      var members = G.PATHWAYS.filter(function (p) { return p.group === gId; });
+      var isSel = lobbyState.selectedSefirot.indexOf(gId) >= 0;
+
+      var card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'sefirah-card' + (isSel ? ' selected' : '');
+      card.style.setProperty('--sf-color', grp.color || '#f8de9d');
+
+      var chipsHtml = members.map(function (p) {
+        return '<span class="sf-path-pill">' + escapeHtml(p.name) + '</span>';
+      }).join('');
+
+      card.innerHTML =
+        '<div class="sf-top">' +
+          '<span class="sf-dot"></span>' +
+          '<span class="sf-name">' + escapeHtml(grp.sefirah) + '</span>' +
+          '<span class="sf-count">' + members.length + '途</span>' +
+          '<span class="sf-check">' + (isSel ? '✓' : '+') + '</span>' +
+        '</div>' +
+        '<div class="sf-goo">' + escapeHtml(grp.gooName) + '</div>' +
+        '<div class="sf-paths">' + chipsHtml + '</div>';
+
+      card.addEventListener('click', function () {
+        G.SFX.click();
+        var pos = lobbyState.selectedSefirot.indexOf(gId);
+        if (pos >= 0) {
+          lobbyState.selectedSefirot.splice(pos, 1);
+        } else {
+          lobbyState.selectedSefirot.push(gId);
+        }
+        syncPathwaysFromSefirot();
+        renderLobby();
+      });
+      grid.appendChild(card);
+    });
+
+    wrap.appendChild(grid);
   }
 
   function renderCustomPathways() {
     var container = $('custom-pathways-groups');
     var badge = $('custom-count-badge');
-    badge.textContent = '已选 ' + lobbyState.customPathways.length + ' / 6 条（至少3条）';
+    badge.textContent = '已选 ' + lobbyState.customPathways.length + ' / 22 条（至少2条）';
     container.innerHTML = '';
 
     Object.keys(G.SEFIROT_GROUPS).forEach(function (gId) {
       var grp = G.SEFIROT_GROUPS[gId];
       var members = G.PATHWAYS.filter(function (p) { return p.group === gId; });
+      var allPicked = members.every(function (p) { return lobbyState.customPathways.indexOf(p.id) >= 0; });
       var box = document.createElement('div');
       box.className = 'custom-group-box';
       box.innerHTML =
-        '<div class="custom-group-title">' + escapeHtml(grp.sefirah) + '（相邻互转组 · ' + members.length + '条）</div>' +
+        '<div class="custom-group-head">' +
+          '<span class="custom-group-title" style="color:' + (grp.color || '#f8de9d') + '">✦ ' + escapeHtml(grp.sefirah) + '（' + escapeHtml(grp.gooName) + ' · ' + members.length + '条）</span>' +
+          '<button type="button" class="custom-grp-toggle">' + (allPicked ? '取消本源质' : '全选本源质') + '</button>' +
+        '</div>' +
         '<div class="custom-group-items"></div>';
+
+      box.querySelector('.custom-grp-toggle').addEventListener('click', function () {
+        G.SFX.click();
+        if (allPicked) {
+          lobbyState.customPathways = lobbyState.customPathways.filter(function (pid) {
+            return !members.some(function (m) { return m.id === pid; });
+          });
+        } else {
+          members.forEach(function (m) {
+            if (lobbyState.customPathways.indexOf(m.id) < 0) lobbyState.customPathways.push(m.id);
+          });
+        }
+        syncSefirotFromPathways();
+        renderLobby();
+      });
 
       var itemsWrap = box.querySelector('.custom-group-items');
       members.forEach(function (p) {
@@ -219,9 +293,10 @@ window.Guimi = window.Guimi || {};
           var pos = lobbyState.customPathways.indexOf(p.id);
           if (pos >= 0) {
             lobbyState.customPathways.splice(pos, 1);
-          } else if (lobbyState.customPathways.length < 6) {
+          } else {
             lobbyState.customPathways.push(p.id);
           }
+          syncSefirotFromPathways();
           renderLobby();
         });
         itemsWrap.appendChild(b);
@@ -234,36 +309,117 @@ window.Guimi = window.Guimi || {};
     if (lobbyState.customMode) {
       return lobbyState.customPathways.slice();
     }
-    var preset = G.PRESET_POOLS.find(function (p) { return p.id === lobbyState.selectedPresetId; });
-    if (preset && preset.pathways.length >= 2) {
-      return preset.pathways.slice();
-    }
-    return engine.pickRandomPathways(4);
+    return G.getPathwaysBySefirot(lobbyState.selectedSefirot);
   }
 
-  // ==================== 28格棋盘一次性构建 ====================
+  // ==================== 多分支星盘棋盘一次性构建 ====================
+
+  function buildEdgeCurveData(fromTile, toTile, lane) {
+    var x1 = fromTile.x, y1 = fromTile.y;
+    var x2 = toTile.x, y2 = toTile.y;
+    var mx = (x1 + x2) / 2;
+    var my = (y1 + y2) / 2;
+    // 向棋盘中心轻微弯曲，呈现星盘星轨弧度
+    var bend = lane === 'inner' ? 0.08 : -0.04;
+    var cx = mx + (50 - mx) * bend;
+    var cy = my + (50 - my) * bend;
+    var px = 0.25 * x1 + 0.5 * cx + 0.25 * x2;
+    var py = 0.25 * y1 + 0.5 * cy + 0.25 * y2;
+    var ang = Math.atan2(y2 - y1, x2 - x1) * (180 / Math.PI);
+    return {
+      d: 'M ' + x1 + ' ' + y1 + ' Q ' + cx.toFixed(2) + ' ' + cy.toFixed(2) + ' ' + x2 + ' ' + y2,
+      mx: px.toFixed(2),
+      my: py.toFixed(2),
+      ang: ang.toFixed(1)
+    };
+  }
+
+  function renderBoardPathsSvg() {
+    var svg = $('board-paths-svg');
+    if (!svg) return;
+
+    var parts = [
+      '<defs>' +
+        '<radialGradient id="astrolabeBgGlow" cx="50%" cy="50%" r="55%">' +
+          '<stop offset="0%" stop-color="rgba(139,92,246,0.16)"/>' +
+          '<stop offset="58%" stop-color="rgba(34,28,68,0.08)"/>' +
+          '<stop offset="100%" stop-color="rgba(10,12,28,0)"/>' +
+        '</radialGradient>' +
+        '<filter id="starGlow" x="-20%" y="-20%" width="140%" height="140%">' +
+          '<feGaussianBlur stdDeviation="0.45" result="blur"/>' +
+          '<feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>' +
+        '</filter>' +
+      '</defs>',
+      // 星盘装饰底纹：香槟金同心星轨 + 四方罗盘十字线
+      '<rect x="0" y="0" width="100" height="100" fill="url(#astrolabeBgGlow)"/>',
+      '<ellipse cx="50" cy="50" rx="43.5" ry="42.5" fill="none" stroke="rgba(244,214,146,0.13)" stroke-width="0.22" stroke-dasharray="1.2 1.8"/>',
+      '<ellipse cx="50" cy="50" rx="31" ry="30" fill="none" stroke="rgba(192,132,252,0.14)" stroke-width="0.2" stroke-dasharray="0.8 1.5"/>',
+      '<line x1="8" y1="50" x2="92" y2="50" stroke="rgba(244,214,146,0.07)" stroke-width="0.18"/>',
+      '<line x1="50" y1="6" x2="50" y2="94" stroke="rgba(244,214,146,0.07)" stroke-width="0.18"/>',
+      '<line x1="14" y1="16" x2="86" y2="84" stroke="rgba(192,132,252,0.06)" stroke-width="0.16"/>',
+      '<line x1="86" y1="16" x2="14" y2="84" stroke="rgba(192,132,252,0.06)" stroke-width="0.16"/>'
+    ];
+
+    (G.BOARD_EDGES || []).forEach(function (edge) {
+      var fromT = G.BOARD_TILES[edge.from];
+      var toT = G.BOARD_TILES[edge.to];
+      if (!fromT || !toT) return;
+      var curve = buildEdgeCurveData(fromT, toT, edge.lane);
+      var edgeId = 'edge-' + edge.from + '-' + edge.to;
+      parts.push(
+        '<g class="board-edge-group lane-' + edge.lane + '" id="' + edgeId + '" data-from="' + edge.from + '" data-to="' + edge.to + '">' +
+          '<path class="board-edge-glow" d="' + curve.d + '" />' +
+          '<path class="board-edge-line" d="' + curve.d + '" />' +
+          '<polygon class="board-edge-arrow" points="-0.9,-0.55 1.15,0 -0.9,0.55" transform="translate(' + curve.mx + ',' + curve.my + ') rotate(' + curve.ang + ')" />' +
+        '</g>'
+      );
+    });
+
+    svg.innerHTML = parts.join('');
+  }
 
   function buildBoardSkeleton() {
     var grid = $('board-grid');
-    // 移除旧格子，保留 .board-center
     var oldTiles = grid.querySelectorAll('.board-tile');
     for (var i = 0; i < oldTiles.length; i++) oldTiles[i].remove();
+
+    renderBoardPathsSvg();
 
     var centerEl = grid.querySelector('.board-center');
 
     for (var idx = 0; idx < G.BOARD_TILES.length; idx++) {
       (function (tile) {
-        var coord = G.BOARD_COORDS[tile.index];
         var el = document.createElement('div');
-        el.className = 'board-tile tile-type-' + tile.type + (tile.corner ? ' corner' : '');
+        el.className = 'board-tile astral-node tile-type-' + tile.type +
+          (tile.hub ? ' corner is-hub' : '') +
+          (tile.fork ? ' is-fork' : '') +
+          (tile.lane === 'inner' ? ' lane-inner' : ' lane-outer');
         el.id = 'tile-' + tile.index;
-        el.style.gridRow = String(coord.row);
-        el.style.gridColumn = String(coord.col);
+        el.style.left = tile.x + '%';
+        el.style.top = tile.y + '%';
         el.innerHTML =
-          '<div class="tile-art">' + G.ART.tileScene(tile) + '</div>' +
+          '<div class="node-medallion">' +
+            '<div class="tile-art">' + G.ART.tileScene(tile) + '</div>' +
+            '<span class="node-vignette" aria-hidden="true"></span>' +
+            '<span class="node-ring-inner" aria-hidden="true"></span>' +
+            '<span class="node-jewel" aria-hidden="true"></span>' +
+            (tile.fork ? '<span class="node-fork-badge" title="星轨分岔口：可自选路线">⑂</span>' : '') +
+          '</div>' +
           '<div class="tile-tokens" id="tile-tokens-' + tile.index + '"></div>' +
           '<span class="tile-name">' + escapeHtml(tile.shortName) + '</span>';
         el.addEventListener('click', function () {
+          // 若当前正处于分岔口选路，点击发光分叉节点直接选中该路线！
+          var bc = engine && engine.state && engine.state.branchChoice;
+          if (bc && engine.state.phase === 'choosing_branch') {
+            var matched = bc.options.find(function (o) {
+              return o.nextPos === tile.index || o.destPos === tile.index;
+            });
+            if (matched) {
+              G.SFX.click();
+              engine.chooseBranch(matched.nextPos);
+              return;
+            }
+          }
           G.SFX.click();
           showTileToast(tile);
         });
@@ -360,9 +516,17 @@ window.Guimi = window.Guimi || {};
     // 顶栏信息
     $('top-turn-badge').textContent = '第 ' + state.turnNumber + ' 回合';
     $('top-deck-badge').textContent = '牌库 ' + state.deck.length + ' · 弃牌 ' + state.discardPile.length;
-    $('top-pool-badge').textContent = '途径：' + state.activePathways.map(function (id) {
-      return G.PATHWAY_MAP[id].name;
-    }).join(' / ');
+    if (state.activePathways.length >= G.PATHWAYS.length) {
+      $('top-pool-badge').textContent = '全22途径 · 九大源质';
+    } else if (state.activePathways.length > 5) {
+      var grpMap = {};
+      state.activePathways.forEach(function (id) { if (G.PATHWAY_MAP[id]) grpMap[G.PATHWAY_MAP[id].group] = 1; });
+      $('top-pool-badge').textContent = Object.keys(grpMap).length + '大源质 · ' + state.activePathways.length + '途径';
+    } else {
+      $('top-pool-badge').textContent = '途径：' + state.activePathways.map(function (id) {
+        return G.PATHWAY_MAP[id].name;
+      }).join(' / ');
+    }
     $('center-mobile-meta').textContent = 'R' + state.turnNumber + ' · 牌' + state.deck.length;
 
     // 1. 渲染左栏：玩家列表 & 神之阶梯（以及 2.5D 席位对手卡 & 左下第一人称 HUD）
@@ -760,12 +924,37 @@ window.Guimi = window.Guimi || {};
   }
 
   function renderBoardTokens(state, curPlayer) {
+    var bc = state.phase === 'choosing_branch' ? state.branchChoice : null;
+    var optionNextMap = {};
+    var optionDestMap = {};
+    if (bc && bc.options) {
+      bc.options.forEach(function (o) {
+        optionNextMap[o.nextPos] = o;
+        optionDestMap[o.destPos] = o;
+      });
+    }
+
     for (var i = 0; i < G.BOARD_TILES.length; i++) {
       var tileEl = $('tile-' + i);
       var tokWrap = $('tile-tokens-' + i);
       if (!tileEl || !tokWrap) continue;
       tileEl.classList.toggle('active-tile', !!(curPlayer && curPlayer.pos === i));
+      tileEl.classList.toggle('branch-option', !!optionNextMap[i]);
+      tileEl.classList.toggle('branch-dest', !!(optionDestMap[i] && !optionNextMap[i]));
       tokWrap.innerHTML = '';
+    }
+
+    // 高亮可选分叉星轨连线
+    var svg = $('board-paths-svg');
+    if (svg) {
+      var groups = svg.querySelectorAll('.board-edge-group');
+      for (var g = 0; g < groups.length; g++) {
+        var grp = groups[g];
+        var fromId = parseInt(grp.getAttribute('data-from'), 10);
+        var toId = parseInt(grp.getAttribute('data-to'), 10);
+        var isChoiceEdge = !!(bc && fromId === bc.fromPos && optionNextMap[toId]);
+        grp.classList.toggle('edge-choice', isChoiceEdge);
+      }
     }
 
     for (var pIdx = 0; pIdx < state.players.length; pIdx++) {
@@ -824,6 +1013,11 @@ window.Guimi = window.Guimi || {};
       phaseHint.textContent = curPlayer.controlDice
         ? '可随机掷骰，或点击下方 1~6 发动「命运控骰」！'
         : '掷骰前可先点击手牌服食晋升、发动奇物或熔炼';
+    } else if (state.phase === 'choosing_branch' && state.branchChoice) {
+      rollLbl.innerHTML = ico('map') + ' 请选择分叉路线';
+      if (rollFpLbl) rollFpLbl.innerHTML = ico('map') + ' 选路中';
+      if (rollFpSub) rollFpSub.textContent = '余 ' + state.branchChoice.remainingSteps + ' 步';
+      phaseHint.textContent = '抵达「' + state.branchChoice.fromName + '」，请点击发光星标或下方路线按钮';
     } else if (state.phase === 'moving') {
       rollLbl.innerHTML = ico('step') + ' 棋子移动中';
       if (rollFpLbl) rollFpLbl.innerHTML = ico('step') + ' 移动中';
@@ -843,6 +1037,32 @@ window.Guimi = window.Guimi || {};
 
     // 命运控骰面板（仅人类且轮到掷骰且有控骰标记时展开）
     ctrlBar.classList.toggle('hidden', !(canRollNow && curPlayer.controlDice));
+
+    // 星轨分岔口选路面板
+    var branchBar = $('branch-choice-bar');
+    if (branchBar) {
+      var bc = (state.phase === 'choosing_branch' && state.branchChoice) ? state.branchChoice : null;
+      branchBar.classList.toggle('hidden', !bc);
+      if (bc) {
+        branchBar.innerHTML =
+          '<div class="branch-bar-head">✦ 命运分岔 · 剩余 <strong>' + bc.remainingSteps + '</strong> 步（可点发光节点或按钮）</div>' +
+          '<div class="branch-bar-btns"></div>';
+        var btnWrap = branchBar.querySelector('.branch-bar-btns');
+        bc.options.forEach(function (opt) {
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'branch-pick-btn lane-' + (opt.lane || 'outer');
+          b.innerHTML =
+            '<span class="bp-title">' + escapeHtml(opt.label) + '</span>' +
+            '<span class="bp-dest">落点：' + escapeHtml(opt.destName) + '</span>';
+          b.addEventListener('click', function () {
+            G.SFX.click();
+            engine.chooseBranch(opt.nextPos);
+          });
+          btnWrap.appendChild(b);
+        });
+      }
+    }
 
     // 最新事件播报条
     var banner = $('event-banner');
@@ -892,16 +1112,22 @@ window.Guimi = window.Guimi || {};
       } else {
         var n = viewedPlayer.hand.length;
         var mid = (n - 1) / 2;
-        var maxDeg = n <= 3 ? 6 : (n <= 5 ? 11 : 14);
+        var maxDeg = n <= 3 ? 5 : (n <= 5 ? 9 : 12);
         for (var i = 0; i < n; i++) {
+          var slot = document.createElement('div');
+          slot.className = 'hand-card-slot';
           var cardEl = createTarotCardEl(viewedPlayer.hand[i], viewedPlayer, isOwnerActing);
           var rel = mid > 0 ? ((i - mid) / mid) : 0; // -1 .. +1
           var deg = (rel * maxDeg).toFixed(2);
-          var archY = Math.round(rel * rel * (n <= 3 ? 8 : 22));
-          cardEl.style.setProperty('--fan-deg', deg + 'deg');
-          cardEl.style.setProperty('--fan-y', archY + 'px');
-          cardEl.style.setProperty('--fan-z', String(10 + i));
-          grid.appendChild(cardEl);
+          var archY = Math.round(rel * rel * (n <= 3 ? 6 : 16));
+          slot.style.setProperty('--fan-deg', deg + 'deg');
+          slot.style.setProperty('--fan-y', archY + 'px');
+          slot.style.setProperty('--fan-z', String(10 + i));
+          if (cardEl.classList.contains('full-frame-card')) slot.classList.add('is-full-frame');
+          if (cardEl.classList.contains('promotable')) slot.classList.add('is-promotable');
+          if (cardEl.classList.contains('promotable-switch')) slot.classList.add('is-switch');
+          slot.appendChild(cardEl);
+          grid.appendChild(slot);
         }
       }
     }
@@ -1508,6 +1734,7 @@ window.Guimi = window.Guimi || {};
             '<li>开局每人摸 <strong>3 张途径牌</strong>（保底至少 1 张序列9）。</li>' +
             '<li>每回合：可先晋升/用奇物/熔炼 ➔ <strong>掷骰或命运控骰(1~6)</strong> ➔ 触发落点 ➔ 再次晋升/用牌 ➔ 结束回合（手牌上限 8 张）。</li>' +
             '<li>经过「灰雾之上」起点摸 1 牌且理智 +1；停留摸 2 牌并回满理智。</li>' +
+            '<li>星盘地图含 <strong>4 处战略分岔口</strong>（星灵岔口 / 日记岔口 / 占卜岔口 / 旅门岔口），途经时可自由选择「外环主道」或切入「内径秘道」！</li>' +
           '</ul>' +
         '</div>' +
         '<div class="rule-block">' +
@@ -1671,18 +1898,18 @@ window.Guimi = window.Guimi || {};
       });
     }
 
-    // 2.5D 第一视角轻微鼠标视差微动（围绕 25° 清晰倾角柔和微动，提升临场感）
+    // 2.5D 第一视角轻微鼠标视差微动（围绕 21° 清晰倾角柔和微动，提升临场感）
     var gameViewEl = $('game-view');
     if (gameViewEl) {
       gameViewEl.addEventListener('mousemove', function (e) {
         if (!document.body.classList.contains('view-25d')) return;
         var nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 2;  // -1..1
         var ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 2;
-        gameViewEl.style.setProperty('--tilt-rx', (25 - ny * 1.8).toFixed(2) + 'deg');
-        gameViewEl.style.setProperty('--tilt-ry', (nx * 2.2).toFixed(2) + 'deg');
+        gameViewEl.style.setProperty('--tilt-rx', (21 - ny * 1.5).toFixed(2) + 'deg');
+        gameViewEl.style.setProperty('--tilt-ry', (nx * 1.8).toFixed(2) + 'deg');
       });
       gameViewEl.addEventListener('mouseleave', function () {
-        gameViewEl.style.setProperty('--tilt-rx', '25deg');
+        gameViewEl.style.setProperty('--tilt-rx', '21deg');
         gameViewEl.style.setProperty('--tilt-ry', '0deg');
       });
     }

@@ -227,7 +227,7 @@ window.Guimi = window.Guimi || {};
     }
 
     if (t === 'altar') {
-      if (idx === 21) {
+      if (tile.altarKind === 'silver_ruins' || idx === 21) {
         return '<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice">' +
           '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1f2c4f"/><stop offset="100%" stop-color="#0d111f"/></linearGradient></defs>' +
           '<rect width="100" height="100" fill="url(#' + gid + ')"/>' +

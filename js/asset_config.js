@@ -97,6 +97,7 @@ window.Guimi = window.Guimi || {};
     },
 
     getTileKey: function (tile) {
+      if (tile.altarKind === 'silver_ruins') return 'silver_ruins';
       return (tile.type === 'altar' && tile.index === 21) ? 'silver_ruins' : tile.type;
     },
 

@@ -505,19 +505,39 @@ window.Guimi = window.Guimi || {};
 
   // 便捷索引表
   G.PATHWAY_MAP = {};
+  G.ALL_PATHWAY_IDS = [];
   G.PATHWAYS.forEach(function (p) {
     G.PATHWAY_MAP[p.id] = p;
+    G.ALL_PATHWAY_IDS.push(p.id);
   });
 
+  // 九大源质展示顺序与按源质聚合工具
+  G.SEFIROT_ORDER = Object.keys(G.SEFIROT_GROUPS);
+  G.getPathwaysBySefirot = function (groupIds) {
+    if (!groupIds || groupIds.length === 0) return [];
+    var set = {};
+    for (var i = 0; i < groupIds.length; i++) set[groupIds[i]] = true;
+    return G.PATHWAYS
+      .filter(function (p) { return !!set[p.group]; })
+      .map(function (p) { return p.id; });
+  };
+
   /**
-   * 预设活跃途径池（开局可选，也支持自由勾选任意3~6条）
+   * 预设活跃途径池（默认全 22 途径，也保留快捷源质组合）
    */
   G.PRESET_POOLS = [
     {
+      id: 'all_22',
+      name: '九大源质全开 · 全部 22 途径',
+      badge: '默认',
+      desc: '全部 9 大源质与 22 条神之途径完整登场，体验 220 张原著序列全图鉴博弈',
+      pathways: G.ALL_PATHWAY_IDS.slice()
+    },
+    {
       id: 'lotm_trio',
       name: '源堡三途径 · 诡秘之主',
-      badge: '推荐',
-      desc: '占卜家 / 偷盗者 / 学徒（3条同源相邻途径，节奏最快，完美契合冲击旧日）',
+      badge: '经典',
+      desc: '占卜家 / 偷盗者 / 学徒（3条同源相邻途径，节奏最快）',
       pathways: ['fool', 'error', 'door']
     },
     {
@@ -538,7 +558,7 @@ window.Guimi = window.Guimi || {};
       id: 'calamity_disorder',
       name: '秩序与灾祸 · 四途径混战',
       badge: '对抗',
-      desc: '猎人 / 刺客 / 律师 / 仲裁人（两组双途径对抗，偷牌与神战烈度拉满）',
+      desc: '猎人 / 刺客 / 律师 / 仲裁人（两组双途径对抗，偷牌烈度拉满）',
       pathways: ['red_priest', 'demoness', 'black_emperor', 'justiciar']
     },
     {
@@ -550,7 +570,7 @@ window.Guimi = window.Guimi || {};
     },
     {
       id: 'random_four',
-      name: '全22途径 · 随机抽取4条',
+      name: '随机源质 · 抽取 4 条途径',
       badge: '随机',
       desc: '每局从全部22条途径中随机抽取4条（优先带出相邻途径），局局新鲜',
       pathways: []

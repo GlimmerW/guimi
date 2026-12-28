@@ -118,23 +118,23 @@
         <div class="panel-corner tl"></div><div class="panel-corner tr"></div>
         <div class="panel-corner bl"></div><div class="panel-corner br"></div>
         <div class="panel-head">
-          <h2><span class="ico-slot" data-ico="cosmos"></span> 22条神之途径 · 活跃途径池</h2>
-          <button type="button" id="btn-toggle-custom" class="btn-brass-sm"><span class="ico-slot" data-ico="sliders"></span> 自选22途径</button>
+          <h2><span class="ico-slot" data-ico="cosmos"></span> 九大源质 · 22条神之途径池</h2>
+          <button type="button" id="btn-toggle-custom" class="btn-brass-sm"><span class="ico-slot" data-ico="sliders"></span> 单途微调</button>
         </div>
 
-        <div id="lobby-presets-grid" class="presets-grid"></div>
+        <div id="lobby-presets-grid" class="sefirot-picker-wrap"></div>
 
-        <!-- 自由勾选22途径抽屉（默认收起） -->
+        <!-- 自由勾选22途径抽屉（精细微调单条途径） -->
         <div id="lobby-custom-picker" class="custom-picker hidden">
           <div class="custom-picker-bar">
-            <span>自由勾选 <strong>3~6 条</strong> 途径（同源质途径可消耗理智互转）</span>
-            <span id="custom-count-badge" class="gold-tag">已选 3 条</span>
+            <span>自由勾选任意 <strong>2~22 条</strong> 途径（同源质途径可消耗理智互转）</span>
+            <span id="custom-count-badge" class="gold-tag">已选 22 条</span>
           </div>
           <div id="custom-pathways-groups" class="custom-groups-scroll"></div>
         </div>
 
         <div class="lobby-hint-strip">
-          <span><span class="ico-slot" data-ico="switch"></span> 相邻互转规则：低/中序列(8~5)耗 <strong>2 理智</strong>，高序列(4~0)耗 <strong>1 理智</strong>，率先晋升序列 0 成神获胜</span>
+          <span><span class="ico-slot" data-ico="switch"></span> 默认全 22 途径开启，可点击任意源质自由增减；低/中序转途耗 <strong>2 理智</strong>，高序耗 <strong>1 理智</strong></span>
         </div>
       </div>
     </main>
@@ -202,13 +202,16 @@
         </div>
       </aside>
 
-      <!-- 中栏：满高正方形 8×8 外圈 28 格大地图 + 中心灰雾掷骰舞台 -->
+      <!-- 中栏：星界占星盘多分支地图（26 节点 · 4 处战略分叉秘径）+ 中心灰雾魔骰舞台 -->
       <main class="col-center">
         <div class="board-frame">
           <div id="board-grid" class="board-grid">
-            <!-- 28 个外圈格子由 ui.js 渲染 -->
+            <!-- 星盘底纹与外环/内径发光星轨 SVG 层 -->
+            <svg id="board-paths-svg" class="board-paths-svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>
 
-            <!-- 中央 6×6 源堡灰雾长桌舞台 -->
+            <!-- 26 个星盘秘境节点由 ui.js 渲染 -->
+
+            <!-- 中央源堡星盘魔骰舞台 -->
             <div class="board-center">
               <svg class="center-sigil" viewBox="0 0 300 300" fill="none" aria-hidden="true">
                 <circle cx="150" cy="150" r="134" stroke="rgba(224,182,102,0.16)" stroke-width="1" stroke-dasharray="5 6"/>
@@ -251,6 +254,9 @@
                   <button type="button" class="ctrl-num" data-num="6">6</button>
                 </div>
               </div>
+
+              <!-- 星轨分岔口实时选路条（抵达分叉口时出现，也可直接点击棋盘发光节点） -->
+              <div id="branch-choice-bar" class="branch-choice-bar hidden"></div>
 
               <!-- 最新格子 / 命运事件播报条 -->
               <div id="event-banner" class="event-banner">

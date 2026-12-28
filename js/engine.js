@@ -12,7 +12,6 @@ window.Guimi = window.Guimi || {};
   'use strict';
 
   var MAX_HAND = 8;
-  var BOARD_LEN = 28;
 
   var RELIC_DEFS = {
     fate_dice: {
@@ -78,7 +77,7 @@ window.Guimi = window.Guimi || {};
       phase: 'setup',
       turnNumber: 1,
       currentPlayerIndex: 0,
-      activePathways: ['fool', 'error', 'door'],
+      activePathways: G.ALL_PATHWAY_IDS ? G.ALL_PATHWAY_IDS.slice() : ['fool', 'error', 'door'],
       players: [],
       deck: [],
       discardPile: [],
@@ -88,6 +87,7 @@ window.Guimi = window.Guimi || {};
       fxSeq: 0,
       lastFx: null,
       pendingPrompt: null,
+      branchChoice: null,
       winner: null,
       victoryInfo: null,
       chainDepth: 0,
@@ -215,31 +215,39 @@ window.Guimi = window.Guimi || {};
   Engine.prototype._buildDeck = function (activePathways) {
     var deck = [];
     var k = activePathways.length;
+    var largePool = k > 6;
 
-    // 1. 每条活跃途径的完整序列 9 -> 0
+    // 1. 每条活跃途径的完整序列 9 -> 0（大牌池时适当精简重复张数，保持全 22 途径节奏流畅）
     for (var i = 0; i < k; i++) {
       var pid = activePathways[i];
       for (var seq = 9; seq >= 0; seq--) {
-        var copies = seq >= 7 ? 3 : 2;
+        var copies = largePool
+          ? (seq >= 8 ? 2 : 1)
+          : (seq >= 7 ? 3 : 2);
         for (var c = 0; c < copies; c++) {
           deck.push(this._makeSeqCard(pid, seq));
         }
       }
     }
 
-    // 2. 通用非凡特性
-    for (var w1 = 0; w1 < k * 2; w1++) deck.push(this._makeWildCard('low'));
-    for (var w2 = 0; w2 < k * 2; w2++) deck.push(this._makeWildCard('mid'));
-    for (var w3 = 0; w3 < Math.ceil(k * 1.5); w3++) deck.push(this._makeWildCard('high'));
-    for (var w4 = 0; w4 < Math.max(2, k - 1); w4++) deck.push(this._makeWildCard('god'));
+    // 2. 通用非凡特性（随活跃途径数自适应扩充，避免全 22 途径卡手）
+    var wLow = largePool ? Math.ceil(k * 1.35) : k * 2;
+    var wMid = largePool ? Math.ceil(k * 1.35) : k * 2;
+    var wHigh = largePool ? Math.ceil(k * 1.15) : Math.ceil(k * 1.5);
+    var wGod = largePool ? Math.ceil(k * 0.55) : Math.max(2, k - 1);
+    for (var w1 = 0; w1 < wLow; w1++) deck.push(this._makeWildCard('low'));
+    for (var w2 = 0; w2 < wMid; w2++) deck.push(this._makeWildCard('mid'));
+    for (var w3 = 0; w3 < wHigh; w3++) deck.push(this._makeWildCard('high'));
+    for (var w4 = 0; w4 < wGod; w4++) deck.push(this._makeWildCard('god'));
 
-    // 3. 5 种奇物指令牌
+    // 3. 5 种奇物指令牌（大牌池按比例增配，确保奇物上手率稳定）
+    var relicMult = largePool ? Math.max(2, Math.round(k / 7)) : 1;
     var relicCounts = {
-      fate_dice: 4,
-      steal_glove: 3,
-      tarot_pray: 3,
-      spirit_door: 3,
-      requiem_hymn: 4
+      fate_dice: 4 * relicMult,
+      steal_glove: 3 * relicMult,
+      tarot_pray: 3 * relicMult,
+      spirit_door: 3 * relicMult,
+      requiem_hymn: 4 * relicMult
     };
     Object.keys(relicCounts).forEach(function (rid) {
       for (var r = 0; r < relicCounts[rid]; r++) {
@@ -254,9 +262,9 @@ window.Guimi = window.Guimi || {};
     this.clearTimers();
     this._nextCardId = 1;
 
-    var activePathways = (config.activePathways && config.activePathways.length >= 2)
+    var activePathways = (config.activePathways && config.activePathways.length >= 1)
       ? config.activePathways.slice()
-      : this.pickRandomPathways(4);
+      : (G.ALL_PATHWAY_IDS ? G.ALL_PATHWAY_IDS.slice() : this.pickRandomPathways(4));
 
     var deck = this._buildDeck(activePathways);
     var playerColors = ['#a855f7', '#38bdf8', '#f59e0b', '#f43f5e'];
@@ -302,6 +310,7 @@ window.Guimi = window.Guimi || {};
       fxSeq: 0,
       lastFx: null,
       pendingPrompt: null,
+      branchChoice: null,
       winner: null,
       victoryInfo: null,
       chainDepth: 0,
@@ -329,9 +338,11 @@ window.Guimi = window.Guimi || {};
       }
     }
 
-    var poolNames = activePathways.map(function (id) {
-      return G.PATHWAY_MAP[id].name + '(' + G.PATHWAY_MAP[id].godName + ')';
-    }).join('、');
+    var poolNames = activePathways.length >= G.PATHWAYS.length
+      ? '全部 22 条神之途径（九大源质全开）'
+      : activePathways.map(function (id) {
+          return G.PATHWAY_MAP[id].name + '(' + G.PATHWAY_MAP[id].godName + ')';
+        }).join('、');
 
     this.log('🌫️ 第五纪序幕拉开！活跃途径：' + poolNames + '。全员起手 3 张途径牌，率先晋升序列0成神者获胜！', 'epic');
     this.log('▶️ 第 1 回合开始，轮到 ' + players[0].avatar + ' ' + players[0].name + ' 行动。', 'turn');
@@ -347,6 +358,7 @@ window.Guimi = window.Guimi || {};
     this.clearTimers();
     this.state.phase = 'setup';
     this.state.pendingPrompt = null;
+    this.state.branchChoice = null;
     this.emit();
   };
 
@@ -391,6 +403,12 @@ window.Guimi = window.Guimi || {};
           return (c.kind === 'seq' && c.seq <= 4) || (c.kind === 'wild' && (c.wildTier === 'high' || c.wildTier === 'god'));
         });
         if (highIdx >= 0) card = this.state.deck.splice(highIdx, 1)[0];
+      } else if (this.state.activePathways.length >= 7 && player.pathwayId && Math.random() < 0.36) {
+        // 灵性共鸣：大途径池（如全22途径）下柔和提高本途径/同源相邻途径的相遇率，兼顾多样性与畅快节奏
+        var resIdx = this.state.deck.findIndex(function (c) {
+          return c.kind === 'seq' && (c.pathwayId === player.pathwayId || G.areAdjacentPathways(player.pathwayId, c.pathwayId));
+        });
+        if (resIdx >= 0) card = this.state.deck.splice(resIdx, 1)[0];
       }
       if (!card) card = this.drawOne();
       if (card) {
@@ -625,7 +643,8 @@ window.Guimi = window.Guimi || {};
       (this.state.phase === 'pre_roll' || this.state.phase === 'post_roll') &&
       this.currentPlayer() &&
       this.currentPlayer().id === player.id &&
-      !this.state.pendingPrompt
+      !this.state.pendingPrompt &&
+      !this.state.branchChoice
     );
   };
 
@@ -747,6 +766,7 @@ window.Guimi = window.Guimi || {};
     this.clearTimers();
     this.state.phase = 'gameover';
     this.state.pendingPrompt = null;
+    this.state.branchChoice = null;
     this.state.winner = player;
     this.state.victoryInfo = {
       tier: 'true_god',
@@ -975,6 +995,21 @@ window.Guimi = window.Guimi || {};
     var remaining = Math.abs(steps);
     var dir = steps >= 0 ? 1 : -1;
 
+    function advanceTo(nextPos) {
+      player.pos = nextPos;
+      remaining--;
+
+      // 经过起点格「灰雾之上」
+      if (dir > 0 && player.pos === 0 && remaining > 0) {
+        self.drawCards(player, 1);
+        self.changeSanity(player, 1);
+        self.log('🌫️ ' + player.name + ' 经过「灰雾之上」，理智+1 并摸 1 张牌。', 'good');
+      }
+
+      self.emit();
+      self._schedule(stepOnce, 185);
+    }
+
     function stepOnce() {
       if (remaining <= 0) {
         if (triggerTile) {
@@ -985,21 +1020,80 @@ window.Guimi = window.Guimi || {};
         return;
       }
 
-      player.pos = (player.pos + dir + BOARD_LEN) % BOARD_LEN;
-      remaining--;
-
-      // 经过起点格
-      if (dir > 0 && player.pos === 0 && remaining > 0) {
-        self.drawCards(player, 1);
-        self.changeSanity(player, 1);
-        self.log('🌫️ ' + player.name + ' 经过「灰雾之上」，理智+1 并摸 1 张牌。', 'good');
+      if (dir < 0) {
+        advanceTo(G.getPrevTile(player.pos));
+        return;
       }
 
+      var candidates = G.getNextTiles(player.pos);
+      if (candidates.length === 1) {
+        advanceTo(candidates[0]);
+        return;
+      }
+
+      // 抵达星轨分岔口！
+      if (player.isAI) {
+        var bestNext = self._aiChooseBranch(player, candidates, remaining);
+        var curTile = G.BOARD_TILES[player.pos];
+        var bLabel = (curTile && curTile.branchNames && curTile.branchNames[bestNext])
+          ? curTile.branchNames[bestNext]
+          : G.BOARD_TILES[bestNext].name;
+        self.log('🧭 ' + player.name + ' 在「' + curTile.name + '」选择了【' + bLabel + '】！', 'info');
+        advanceTo(bestNext);
+        return;
+      }
+
+      // 人类玩家直接在棋盘上选择分叉方向（不遮挡地图）
+      var forkTile = G.BOARD_TILES[player.pos];
+      self.state.phase = 'choosing_branch';
+      self.state.branchChoice = {
+        playerId: player.id,
+        fromPos: player.pos,
+        fromName: forkTile ? forkTile.name : '星轨分岔口',
+        remainingSteps: remaining,
+        options: candidates.map(function (nextIdx) {
+          var t = G.BOARD_TILES[nextIdx];
+          var previewIdx = nextIdx;
+          var hops = remaining - 1;
+          while (hops > 0) {
+            var nxt = G.getNextTiles(previewIdx);
+            previewIdx = nxt[0];
+            hops--;
+          }
+          var destTile = G.BOARD_TILES[previewIdx];
+          return {
+            nextPos: nextIdx,
+            lane: t.lane,
+            label: (forkTile && forkTile.branchNames && forkTile.branchNames[nextIdx]) || t.name,
+            firstTileName: t.shortName,
+            destPos: previewIdx,
+            destName: destTile ? destTile.shortName : ''
+          };
+        }),
+        onPick: function (chosenNextPos) {
+          self.state.branchChoice = null;
+          self.state.phase = 'moving';
+          var chosenLabel = (forkTile && forkTile.branchNames && forkTile.branchNames[chosenNextPos])
+            ? forkTile.branchNames[chosenNextPos]
+            : G.BOARD_TILES[chosenNextPos].name;
+          self.log('🧭 ' + player.name + ' 选择路线：【' + chosenLabel + '】。', 'info');
+          advanceTo(chosenNextPos);
+        }
+      };
       self.emit();
-      self._schedule(stepOnce, 175);
     }
 
     stepOnce();
+  };
+
+  Engine.prototype.chooseBranch = function (nextPos) {
+    var bc = this.state.branchChoice;
+    if (!bc || this.state.phase !== 'choosing_branch') return false;
+    var valid = bc.options.some(function (o) { return o.nextPos === nextPos; });
+    if (!valid) return false;
+    var fn = bc.onPick;
+    if (typeof fn === 'function') fn(nextPos);
+    return true;
   };
 
   // ==================== 28 格落点结算 ====================
@@ -1122,7 +1216,7 @@ window.Guimi = window.Guimi || {};
         return this._resolveBlackMarket(player, tile, done);
 
       case 'altar': {
-        if (tile.index === 14) {
+        if (tile.altarKind === 'sefirah') {
           var c = this.drawCards(player, 1, { preferHigh: true })[0];
           this.log('👑 ' + player.name + ' 朝拜「源质祭坛」，获得高阶特性补给【' + this.formatCardName(c) + '】！', 'epic');
         } else {
@@ -1665,26 +1759,59 @@ window.Guimi = window.Guimi || {};
     return false;
   };
 
+  Engine.prototype._scoreTileForAI = function (player, tilePos, passedStart) {
+    var tile = G.BOARD_TILES[tilePos];
+    if (!tile) return 0;
+    var sc = passedStart ? 22 : 0;
+    if (tile.type === 'start') sc += 46;
+    else if (tile.type === 'tarot') sc += 44;
+    else if (tile.type === 'altar') sc += 42;
+    else if (tile.type === 'market') sc += 34;
+    else if (tile.type === 'draw') sc += 26 + (tile.amount || 1) * 10;
+    else if (tile.type === 'control') sc += 30;
+    else if (tile.type === 'steal') sc += 26;
+    else if (tile.type === 'purify') sc += player.sanity <= 2 ? 58 : 22;
+    else if (tile.type === 'boost') sc += 22;
+    else if (tile.type === 'event') sc += 16;
+    else if (tile.type === 'discard') sc -= (tile.abyssBargain && player.currentSeq <= 4 && player.sanity >= 3) ? -14 : 42;
+    return sc;
+  };
+
+  Engine.prototype._aiEvaluateBranchFrom = function (player, startPos, stepsLeft, passedStart) {
+    if (stepsLeft <= 0) {
+      return this._scoreTileForAI(player, startPos, passedStart);
+    }
+    var nexts = G.getNextTiles(startPos);
+    var best = -9999;
+    for (var i = 0; i < nexts.length; i++) {
+      var nPos = nexts[i];
+      var pass0 = passedStart || (nPos === 0 && stepsLeft > 1);
+      var sc = this._aiEvaluateBranchFrom(player, nPos, stepsLeft - 1, pass0);
+      if (sc > best) best = sc;
+    }
+    return best;
+  };
+
+  Engine.prototype._aiChooseBranch = function (player, candidates, remainingSteps) {
+    var bestPos = candidates[0];
+    var bestScore = -9999;
+    for (var i = 0; i < candidates.length; i++) {
+      var cPos = candidates[i];
+      var pass0 = (cPos === 0 && remainingSteps > 1);
+      var sc = this._aiEvaluateBranchFrom(player, cPos, remainingSteps - 1, pass0);
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestPos = cPos;
+      }
+    }
+    return bestPos;
+  };
+
   Engine.prototype._aiPickBestControlledRoll = function (player) {
     var bestStep = 1;
-    var bestScore = -999;
+    var bestScore = -9999;
     for (var s = 1; s <= 6; s++) {
-      var dest = (player.pos + s) % BOARD_LEN;
-      var tile = G.BOARD_TILES[dest];
-      var sc = 0;
-      if (tile.type === 'start') sc += 45;
-      else if (tile.type === 'tarot') sc += 44;
-      else if (tile.type === 'altar') sc += 40;
-      else if (tile.type === 'market') sc += 34;
-      else if (tile.type === 'draw') sc += 26 + (tile.amount || 1) * 10;
-      else if (tile.type === 'control') sc += 28;
-      else if (tile.type === 'steal') sc += 25;
-      else if (tile.type === 'purify') sc += player.sanity <= 2 ? 55 : 22;
-      else if (tile.type === 'boost') sc += 20;
-      else if (tile.type === 'event') sc += 15;
-      else if (tile.type === 'discard') sc -= 40;
-
-      if (player.pos + s >= BOARD_LEN) sc += 20;
+      var sc = this._aiEvaluateBranchFrom(player, player.pos, s, false);
       if (sc > bestScore) { bestScore = sc; bestStep = s; }
     }
     return bestStep;
