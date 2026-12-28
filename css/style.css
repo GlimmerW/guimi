@@ -1674,53 +1674,200 @@ button:disabled {
 
 .center-mobile-meta { display: none; }
 
-/* 3D 绯红鎏金多面体神秘学魔骰舞台 */
+/* 真 3D 秘金绯红棱晶神秘学魔骰舞台 */
 .dice-arena {
   position: relative;
   z-index: 2;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: clamp(6px, 1.2vh, 12px);
+  gap: clamp(6px, 1.2vh, 10px);
 }
 
 .dice-orb-stage {
-  width: clamp(68px, 11.5vh, 108px);
-  height: clamp(68px, 11.5vh, 108px);
+  --cube-sz: clamp(54px, 8.6vh, 72px);
+  width: calc(var(--cube-sz) + 18px);
+  height: calc(var(--cube-sz) + 18px);
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  filter: drop-shadow(0 10px 22px rgba(0, 0, 0, 0.72)) drop-shadow(0 0 22px rgba(200, 40, 66, 0.42));
+  cursor: pointer;
 }
 
 .dice-orb-stage::before {
   content: "";
   position: absolute;
-  inset: -12px;
+  inset: -10px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(186, 192, 224, 0.22), rgba(168, 85, 247, 0.1) 50%, transparent 72%);
+  background: radial-gradient(circle, rgba(244, 63, 94, 0.26), rgba(168, 85, 247, 0.16) 52%, transparent 72%);
   filter: blur(8px);
   pointer-events: none;
 }
 
-.die-svg {
+.cube-3d-scene {
+  width: var(--cube-sz);
+  height: var(--cube-sz);
+  perspective: 520px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cube-3d {
+  --half: calc(var(--cube-sz) / 2);
   width: 100%;
   height: 100%;
-  display: block;
-  transition: transform 0.2s ease;
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.68s cubic-bezier(0.2, 1.12, 0.3, 1);
+  transform: rotateX(-16deg) rotateY(22deg);
 }
 
-.die-svg.rolling {
-  animation: diceTumble 0.48s cubic-bezier(0.3, 0.8, 0.4, 1) infinite;
+/* 6 个标准落定朝向：正面对准玩家并保留优雅 3D 棱面厚度感 */
+.cube-3d[data-face="1"] { transform: rotateX(-14deg) rotateY(16deg); }
+.cube-3d[data-face="2"] { transform: rotateX(76deg) rotateZ(-14deg); }
+.cube-3d[data-face="3"] { transform: rotateX(-14deg) rotateY(-74deg); }
+.cube-3d[data-face="4"] { transform: rotateX(-14deg) rotateY(106deg); }
+.cube-3d[data-face="5"] { transform: rotateX(-104deg) rotateZ(14deg); }
+.cube-3d[data-face="6"] { transform: rotateX(-14deg) rotateY(196deg); }
+
+.cube-3d.is-rolling {
+  transition: none;
+  animation: cubeTumble3D 0.68s linear infinite;
 }
 
-@keyframes diceTumble {
-  0% { transform: rotate(0deg) scale(1); }
-  25% { transform: rotate(95deg) scale(1.14) translateY(-6px); }
-  50% { transform: rotate(190deg) scale(0.95); }
-  75% { transform: rotate(280deg) scale(1.12) translateY(-4px); }
-  100% { transform: rotate(360deg) scale(1); }
+@keyframes cubeTumble3D {
+  0%   { transform: rotateX(0deg) rotateY(0deg) rotateZ(0deg) scale(1.06); }
+  25%  { transform: rotateX(180deg) rotateY(120deg) rotateZ(45deg) scale(1.12); }
+  50%  { transform: rotateX(360deg) rotateY(260deg) rotateZ(110deg) scale(1.04); }
+  75%  { transform: rotateX(540deg) rotateY(420deg) rotateZ(200deg) scale(1.12); }
+  100% { transform: rotateX(720deg) rotateY(540deg) rotateZ(360deg) scale(1.06); }
+}
+
+.cube-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 13px;
+  background:
+    radial-gradient(circle at 30% 24%, rgba(225, 29, 72, 0.42), transparent 56%),
+    radial-gradient(circle at 75% 78%, rgba(124, 58, 237, 0.38), transparent 62%),
+    linear-gradient(145deg, #2d163c 0%, #170e29 52%, #0c0918 100%);
+  border: 1.8px solid #edd08c;
+  box-shadow:
+    inset 0 0 14px rgba(244, 63, 94, 0.34),
+    inset 0 1.5px 1px rgba(255, 248, 220, 0.45),
+    0 0 14px rgba(212, 160, 72, 0.22);
+  backface-visibility: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cube-face.face-1 { transform: rotateY(0deg) translateZ(var(--half)); }
+.cube-face.face-6 { transform: rotateY(180deg) translateZ(var(--half)); }
+.cube-face.face-3 { transform: rotateY(90deg) translateZ(var(--half)); }
+.cube-face.face-4 { transform: rotateY(-90deg) translateZ(var(--half)); }
+.cube-face.face-5 { transform: rotateX(90deg) translateZ(var(--half)); }
+.cube-face.face-2 { transform: rotateX(-90deg) translateZ(var(--half)); }
+
+.cube-face-ring {
+  position: absolute;
+  inset: 5px;
+  border-radius: 9px;
+  border: 1px solid rgba(248, 222, 157, 0.28);
+  pointer-events: none;
+}
+
+.cube-face-corner {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff8dc 0%, #d4a048 75%);
+  opacity: 0.72;
+  pointer-events: none;
+}
+.cube-face-corner.c-tl { top: 4px; left: 4px; }
+.cube-face-corner.c-tr { top: 4px; right: 4px; }
+.cube-face-corner.c-bl { bottom: 4px; left: 4px; }
+.cube-face-corner.c-br { bottom: 4px; right: 4px; }
+
+.cube-face-roman {
+  position: absolute;
+  bottom: 3px;
+  right: 6px;
+  font-family: Georgia, var(--font-serif);
+  font-size: 8px;
+  font-weight: 700;
+  color: rgba(248, 222, 157, 0.58);
+  letter-spacing: 0.3px;
+  pointer-events: none;
+}
+
+.cube-pips {
+  position: relative;
+  width: 72%;
+  height: 72%;
+}
+
+.die-pip {
+  position: absolute;
+  width: 24%;
+  height: 24%;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 32% 30%, #fffdf2 0%, #fde08a 42%, #d97706 100%);
+  box-shadow: 0 0 8px rgba(253, 224, 138, 0.85), inset 0 -1px 2px rgba(92, 42, 6, 0.65);
+}
+.die-pip.pip-star {
+  width: 56%;
+  height: 56%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(18px, 3vh, 25px);
+  color: #fff6d6;
+  background: radial-gradient(circle at 38% 35%, #fb7185 0%, #e11d48 56%, #7f1d1d 100%);
+  border: 1.4px solid #fde68a;
+  box-shadow: 0 0 14px rgba(244, 63, 94, 0.9), 0 0 8px rgba(253, 224, 138, 0.7);
+  text-shadow: 0 0 8px #fff;
+}
+.die-pip.pip-c  { top: 50%; left: 50%; }
+.die-pip.pip-tl { top: 22%; left: 22%; }
+.die-pip.pip-tr { top: 22%; left: 78%; }
+.die-pip.pip-ml { top: 50%; left: 22%; }
+.die-pip.pip-mr { top: 50%; left: 78%; }
+.die-pip.pip-bl { top: 78%; left: 22%; }
+.die-pip.pip-br { top: 78%; left: 78%; }
+
+/* 魔骰旁清晰点数结果徽章 */
+.dice-result-pill {
+  margin-top: 3px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2.5px 10px;
+  border-radius: 999px;
+  background: rgba(12, 14, 34, 0.9);
+  border: 1.2px solid color-mix(in srgb, var(--dp-color, #f8de9d) 72%, #fff 12%);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55), 0 0 12px color-mix(in srgb, var(--dp-color, #f8de9d) 30%, transparent);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  z-index: 12;
+}
+.dice-result-pill .dp-who { color: #e2d9f3; }
+.dice-result-pill .dp-val { color: #fde68a; font-family: var(--font-serif); font-size: 12px; }
+.dice-result-pill.is-rolling .dp-val { color: #c4b5fd; }
+
+/* 事件横幅新消息高亮脉冲 */
+.event-banner.banner-flash {
+  animation: bannerFlashGlow 0.75s ease-out;
+}
+@keyframes bannerFlashGlow {
+  0% { box-shadow: 0 0 0 1px #fde68a, 0 0 24px rgba(250, 204, 100, 0.72); border-color: #fff3b0; }
+  100% { box-shadow: none; }
 }
 
 .dice-cta-wrap {
@@ -3622,10 +3769,11 @@ body.view-25d .dice-glass-reflection {
 }
 
 body.view-25d .dice-orb-stage {
-  width: clamp(86px, 13vh, 122px);
-  height: clamp(86px, 13vh, 122px);
+  --cube-sz: clamp(58px, 9.2vh, 76px);
+  width: calc(var(--cube-sz) + 22px);
+  height: calc(var(--cube-sz) + 22px);
   transform-origin: center center;
-  transform: translateZ(36px) rotateX(calc(var(--tilt-rx, 25deg) * -1));
+  transform: translateZ(38px) rotateX(calc(var(--tilt-rx, 21deg) * -1));
   animation: diceLevitate 3.4s ease-in-out infinite;
   filter: none;
   transition: transform 0.2s ease;
@@ -3635,34 +3783,41 @@ body.view-25d .dice-orb-stage::before {
   display: none;
 }
 
-body.view-25d .dice-orb-stage .die-ext-wrap,
-body.view-25d .dice-orb-stage .die-svg {
-  filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.72));
-}
-
 body.view-25d .dice-orb-stage.can-roll {
   cursor: pointer;
 }
 
-body.view-25d .dice-orb-stage.can-roll .die-ext-wrap,
-body.view-25d .dice-orb-stage.can-roll .die-svg {
-  filter: drop-shadow(0 14px 20px rgba(0, 0, 0, 0.76));
+body.view-25d .dice-orb-stage.can-roll:hover .cube-face {
+  border-color: #fff8d6;
+  box-shadow: inset 0 0 18px rgba(244, 63, 94, 0.5), inset 0 1.5px 1px rgba(255, 250, 228, 0.6), 0 0 22px rgba(250, 212, 118, 0.55);
 }
 
-body.view-25d .dice-orb-stage.can-roll:hover .die-ext-wrap {
-  filter: brightness(1.14) drop-shadow(0 16px 24px rgba(0, 0, 0, 0.82));
+body.view-25d .dice-result-pill {
+  position: absolute;
+  bottom: -24px;
+  left: 50%;
+  transform: translateX(-50%) translateZ(44px) rotateX(calc(var(--tilt-rx, 21deg) * -1));
+}
+
+body.view-25d .branch-choice-bar {
+  position: absolute;
+  top: 6%;
+  left: 50%;
+  width: min(290px, 94%);
+  transform: translateX(-50%) translateZ(56px) rotateX(calc(var(--tilt-rx, 21deg) * -1));
+  z-index: 28;
 }
 
 @keyframes diceLevitate {
-  0%, 100% { transform: translateZ(36px) rotateX(calc(var(--tilt-rx, 25deg) * -1)) translateY(0); }
-  50% { transform: translateZ(46px) rotateX(calc(var(--tilt-rx, 25deg) * -1)) translateY(-5px); }
+  0%, 100% { transform: translateZ(38px) rotateX(calc(var(--tilt-rx, 21deg) * -1)) translateY(0); }
+  50% { transform: translateZ(48px) rotateX(calc(var(--tilt-rx, 21deg) * -1)) translateY(-5px); }
 }
 
 body.view-25d .control-dice-bar {
   position: absolute;
   top: 8%;
   left: 50%;
-  transform: translateX(-50%) translateZ(52px) rotateX(calc(var(--tilt-rx, 25deg) * -1));
+  transform: translateX(-50%) translateZ(52px) rotateX(calc(var(--tilt-rx, 21deg) * -1));
   z-index: 25;
   background: rgba(18, 22, 54, 0.92);
   border: 1.2px solid rgba(192, 132, 252, 0.85);

@@ -353,53 +353,43 @@ window.Guimi = window.Guimi || {};
     return maybeExternal('usePawns', G.ASSETS && G.ASSETS.getPawnUrl(playerIndex), svg, 'img-contain');
   };
 
-  /* ==================== 5. 绯红鎏金多面体神秘学骰子 ==================== */
+  /* ==================== 5. 真 3D 秘金绯红棱晶神秘学魔骰 ==================== */
   ART.occultDie = function (val, isRolling) {
     var v = (val >= 1 && val <= 6) ? val : 1;
-    var romans = { 1: 'I', 2: 'II', 3: 'III', 4: 'IV', 5: 'V', 6: 'VI' };
-    var svg = ART._occultDieSvg(v, romans[v], isRolling);
-    if (G.ASSETS && G.ASSETS.useDice) {
-      var diceUrl = G.ASSETS.getDiceUrl();
+    var faceSpecs = [
+      { n: 1, cls: 'face-1', roman: 'I',   pips: ['c'] },
+      { n: 2, cls: 'face-2', roman: 'II',  pips: ['tl', 'br'] },
+      { n: 3, cls: 'face-3', roman: 'III', pips: ['tl', 'c', 'br'] },
+      { n: 4, cls: 'face-4', roman: 'IV',  pips: ['tl', 'tr', 'bl', 'br'] },
+      { n: 5, cls: 'face-5', roman: 'V',   pips: ['tl', 'tr', 'c', 'bl', 'br'] },
+      { n: 6, cls: 'face-6', roman: 'VI',  pips: ['tl', 'tr', 'ml', 'mr', 'bl', 'br'] }
+    ];
+
+    var facesHtml = faceSpecs.map(function (f) {
+      var pipsHtml = f.pips.map(function (pos) {
+        if (f.n === 1) {
+          return '<span class="die-pip pip-c pip-star" aria-hidden="true">✦</span>';
+        }
+        return '<span class="die-pip pip-' + pos + '" aria-hidden="true"></span>';
+      }).join('');
       return (
-        '<div class="die-ext-wrap' + (isRolling ? ' rolling' : '') + '">' +
-          '<img class="die-ext-img" src="' + diceUrl + '" alt="" ' +
-            'onerror="this.parentNode.outerHTML=decodeURIComponent(this.getAttribute(\'data-fb\'));" ' +
-            'data-fb="' + encodeURIComponent(svg) + '" />' +
-          '<span class="die-ext-roman">' + romans[v] + '</span>' +
-          '<span class="die-ext-num">' + v + '</span>' +
+        '<div class="cube-face ' + f.cls + '">' +
+          '<span class="cube-face-ring" aria-hidden="true"></span>' +
+          '<span class="cube-face-corner c-tl"></span><span class="cube-face-corner c-tr"></span>' +
+          '<span class="cube-face-corner c-bl"></span><span class="cube-face-corner c-br"></span>' +
+          '<span class="cube-face-roman">' + f.roman + '</span>' +
+          '<div class="cube-pips">' + pipsHtml + '</div>' +
         '</div>'
       );
-    }
-    return svg;
-  };
+    }).join('');
 
-  ART._occultDieSvg = function (v, roman, isRolling) {
-    var gem = uid('dg');
-    var rim = uid('dr');
-    return '<svg viewBox="0 0 110 110" class="die-svg' + (isRolling ? ' rolling' : '') + '">' +
-      '<defs>' +
-        '<radialGradient id="' + gem + '" cx="38%" cy="32%" r="70%">' +
-          '<stop offset="0%" stop-color="#d42c4b"/>' +
-          '<stop offset="55%" stop-color="#7a1127"/>' +
-          '<stop offset="100%" stop-color="#350611"/>' +
-        '</radialGradient>' +
-        '<linearGradient id="' + rim + '" x1="0" y1="0" x2="1" y2="1">' +
-          '<stop offset="0%" stop-color="#fff0c2"/>' +
-          '<stop offset="50%" stop-color="#d4a048"/>' +
-          '<stop offset="100%" stop-color="#8b5a19"/>' +
-        '</linearGradient>' +
-      '</defs>' +
-      '<polygon points="55,6 97,30 97,80 55,104 13,80 13,30" fill="url(#' + gem + ')" stroke="url(#' + rim + ')" stroke-width="3.2"/>' +
-      '<polygon points="55,18 86,74 24,74" fill="rgba(190,24,60,0.38)" stroke="url(#' + rim + ')" stroke-width="1.8"/>' +
-      '<line x1="55" y1="6" x2="55" y2="18" stroke="url(#' + rim + ')" stroke-width="1.5"/>' +
-      '<line x1="97" y1="30" x2="86" y2="74" stroke="url(#' + rim + ')" stroke-width="1.4" opacity="0.75"/>' +
-      '<line x1="13" y1="30" x2="24" y2="74" stroke="url(#' + rim + ')" stroke-width="1.4" opacity="0.75"/>' +
-      '<line x1="55" y1="104" x2="86" y2="74" stroke="url(#' + rim + ')" stroke-width="1.4" opacity="0.75"/>' +
-      '<line x1="55" y1="104" x2="24" y2="74" stroke="url(#' + rim + ')" stroke-width="1.4" opacity="0.75"/>' +
-      '<circle cx="55" cy="56" r="16" fill="rgba(18,8,16,0.52)" stroke="#f8de9d" stroke-width="1.3"/>' +
-      '<text x="55" y="64" text-anchor="middle" fill="#fff3cf" font-family="Georgia, serif" font-size="25" font-weight="800">' + v + '</text>' +
-      '<text x="55" y="34" text-anchor="middle" fill="#f8de9d" font-family="Georgia, serif" font-size="9" opacity="0.88">' + roman + '</text>' +
-    '</svg>';
+    return (
+      '<div class="cube-3d-scene">' +
+        '<div class="cube-3d' + (isRolling ? ' is-rolling' : '') + '" data-face="' + v + '">' +
+          facesHtml +
+        '</div>' +
+      '</div>'
+    );
   };
 
   /* ==================== 5.5 塔罗卡牌透明雕花框叠层 ==================== */

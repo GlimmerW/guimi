@@ -84,10 +84,12 @@ window.Guimi = window.Guimi || {};
       logs: [],
       lastDice: null,
       lastEvent: null,
+      lastEventSeq: 0,
       fxSeq: 0,
       lastFx: null,
       pendingPrompt: null,
       branchChoice: null,
+      aiChosenEdge: null,
       winner: null,
       victoryInfo: null,
       chainDepth: 0,
@@ -137,6 +139,17 @@ window.Guimi = window.Guimi || {};
       type: type,
       title: title,
       sub: sub || ''
+    };
+  };
+
+  Engine.prototype._setBanner = function (icon, title, desc, tone) {
+    this.state.lastEventSeq = (this.state.lastEventSeq || 0) + 1;
+    this.state.lastEvent = {
+      seq: this.state.lastEventSeq,
+      icon: icon || '🌫️',
+      title: title || '',
+      desc: desc || '',
+      tone: tone || 'normal'
     };
   };
 
@@ -307,10 +320,12 @@ window.Guimi = window.Guimi || {};
       logs: [],
       lastDice: null,
       lastEvent: null,
+      lastEventSeq: 0,
       fxSeq: 0,
       lastFx: null,
       pendingPrompt: null,
       branchChoice: null,
+      aiChosenEdge: null,
       winner: null,
       victoryInfo: null,
       chainDepth: 0,
@@ -350,7 +365,9 @@ window.Guimi = window.Guimi || {};
     this.emit();
 
     if (players[0].isAI) {
-      this._schedule(this._runAITurn.bind(this), 650);
+      this._setBanner(players[0].avatar, '轮到 ' + players[0].name + '（AI）行动', '正在检视手牌并准备掷骰…', 'normal');
+      this.emit();
+      this._schedule(this._runAITurn.bind(this), 950);
     }
   };
 
@@ -359,6 +376,7 @@ window.Guimi = window.Guimi || {};
     this.state.phase = 'setup';
     this.state.pendingPrompt = null;
     this.state.branchChoice = null;
+    this.state.aiChosenEdge = null;
     this.emit();
   };
 
@@ -955,37 +973,62 @@ window.Guimi = window.Guimi || {};
       player.slowPenalty = 0;
     }
 
-    this.state.lastDice = { value: steps, actual: actualSteps, controlled: usedControl };
+    this.state.lastDice = {
+      value: steps,
+      actual: actualSteps,
+      controlled: usedControl,
+      playerName: player.name,
+      playerAvatar: player.avatar,
+      playerColor: player.color,
+      isAI: !!player.isAI
+    };
     this.state.rollingAnim = true;
     this.state.phase = 'moving';
     this.state.chainDepth = 0;
+    this.state._lastResolveHeavy = false;
+    this._setBanner('🎲', player.name + (usedControl ? ' 发动命运控骰…' : ' 正在掷骰…'), '神秘魔骰旋转中', usedControl ? 'good' : 'normal');
     this.emit();
 
     var self = this;
     this._schedule(function () {
       self.state.rollingAnim = false;
+      var rollDesc = player.name + ' 掷出 ' + steps + ' 点' +
+        (actualSteps !== steps ? '（减速后前进 ' + actualSteps + ' 格）' : '，准备前进 ' + actualSteps + ' 格');
       self.log(
         (usedControl ? '🎯 【命运控骰】' : '🎲 ') +
         player.name + ' 掷出 ' + steps + ' 点' +
         (actualSteps !== steps ? '（实际前进 ' + actualSteps + ' 格）' : '') + '。',
         usedControl ? 'epic' : 'normal'
       );
-      self.pushFx(usedControl ? 'control' : 'dice', (usedControl ? '🎯 命运控骰 · ' : '🎲 掷出 ') + steps + ' 点', player.name + ' 前进 ' + actualSteps + ' 格');
-      self._movePlayerSteps(player, actualSteps, true, function () {
-        if (self.state.phase === 'gameover') return;
-        if (player.extraRolls > 0) {
-          player.extraRolls--;
-          self.state.phase = 'pre_roll';
-          self.log('🃏 ' + player.name + ' 触发额外行动机会，可以再次掷骰！', 'epic');
-        } else {
+      self._setBanner(usedControl ? '🎯' : '🎲', player.name + ' 掷出 ' + steps + ' 点！', rollDesc, usedControl ? 'great' : 'good');
+      self.pushFx(usedControl ? 'control' : 'dice', (usedControl ? '🎯 命运控骰 · ' : '🎲 ') + player.name + ' 掷出 ' + steps + ' 点', '即将前进 ' + actualSteps + ' 格');
+      self.emit();
+
+      // 骰子定格展示后再逐格行走，让玩家清晰看清掷出的点数
+      var revealPause = player.isAI ? 1050 : 520;
+      self._schedule(function () {
+        self._movePlayerSteps(player, actualSteps, true, function () {
+          if (self.state.phase === 'gameover') return;
+          if (player.extraRolls > 0) {
+            player.extraRolls--;
+            self.state.phase = 'pre_roll';
+            self.log('🃏 ' + player.name + ' 触发额外行动机会，可以再次掷骰！', 'epic');
+            self._setBanner('🃏', player.name + ' 获得额外掷骰！', '准备再次掷骰前进', 'great');
+            self.emit();
+            if (player.isAI) {
+              self._schedule(self._runAITurn.bind(self), 1200);
+            }
+            return;
+          }
           self.state.phase = 'post_roll';
-        }
-        self.emit();
-        if (player.isAI) {
-          self._schedule(self._runAIPostRoll.bind(self), 560);
-        }
-      });
-    }, usedControl ? 260 : 520);
+          self.emit();
+          if (player.isAI) {
+            var postDelay = self.state._lastResolveHeavy ? 1850 : 1350;
+            self._schedule(self._runAIPostRoll.bind(self), postDelay);
+          }
+        });
+      }, revealPause);
+    }, usedControl ? 460 : 760);
 
     return true;
   };
@@ -994,8 +1037,10 @@ window.Guimi = window.Guimi || {};
     var self = this;
     var remaining = Math.abs(steps);
     var dir = steps >= 0 ? 1 : -1;
+    var stepDelay = player.isAI ? 340 : 240;
 
     function advanceTo(nextPos) {
+      self.state.aiChosenEdge = null;
       player.pos = nextPos;
       remaining--;
 
@@ -1007,13 +1052,26 @@ window.Guimi = window.Guimi || {};
       }
 
       self.emit();
-      self._schedule(stepOnce, 185);
+      self._schedule(stepOnce, stepDelay);
     }
 
     function stepOnce() {
       if (remaining <= 0) {
         if (triggerTile) {
-          self._resolveTile(player, onComplete);
+          var landedTile = G.BOARD_TILES[player.pos];
+          if (landedTile) {
+            self._setBanner(
+              landedTile.icon,
+              player.name + ' 抵达「' + landedTile.name + '」',
+              landedTile.desc,
+              landedTile.type === 'discard' ? 'bad' : 'normal'
+            );
+            self.emit();
+          }
+          var landPause = player.isAI ? 520 : 200;
+          self._schedule(function () {
+            self._resolveTile(player, onComplete);
+          }, landPause);
         } else if (onComplete) {
           onComplete();
         }
@@ -1038,8 +1096,13 @@ window.Guimi = window.Guimi || {};
         var bLabel = (curTile && curTile.branchNames && curTile.branchNames[bestNext])
           ? curTile.branchNames[bestNext]
           : G.BOARD_TILES[bestNext].name;
+        self.state.aiChosenEdge = { from: player.pos, to: bestNext };
         self.log('🧭 ' + player.name + ' 在「' + curTile.name + '」选择了【' + bLabel + '】！', 'info');
-        advanceTo(bestNext);
+        self._setBanner('🧭', player.name + ' 分叉选路', '在「' + curTile.name + '」切入【' + bLabel + '】', 'good');
+        self.emit();
+        self._schedule(function () {
+          advanceTo(bestNext);
+        }, 680);
         return;
       }
 
@@ -1102,12 +1165,15 @@ window.Guimi = window.Guimi || {};
     var tile = G.BOARD_TILES[player.pos];
     var self = this;
 
-    this.state.lastEvent = {
-      icon: tile.icon,
-      title: tile.name,
-      desc: tile.desc,
-      tone: 'normal'
-    };
+    this._setBanner(
+      tile.icon,
+      player.name + ' · ' + tile.name,
+      tile.desc,
+      tile.type === 'discard' ? 'bad' : 'normal'
+    );
+    if (tile.type === 'event' || tile.type === 'steal' || tile.type === 'discard' || tile.type === 'tarot' || tile.type === 'altar') {
+      this.state._lastResolveHeavy = true;
+    }
 
     switch (tile.type) {
       case 'start':
@@ -1334,14 +1400,15 @@ window.Guimi = window.Guimi || {};
     var ev = G.RANDOM_EVENTS[Math.floor(Math.random() * G.RANDOM_EVENTS.length)];
     var self = this;
 
-    this.state.lastEvent = {
-      icon: ev.icon,
-      title: '命运事件 · ' + ev.name,
-      desc: ev.desc,
-      tone: ev.tone
-    };
+    this._setBanner(
+      ev.icon,
+      player.name + ' 触发「' + ev.name + '」',
+      ev.desc,
+      ev.tone
+    );
+    this.state._lastResolveHeavy = true;
     this.log('📜 【命运事件】' + player.name + ' 触发「' + ev.name + '」— ' + ev.desc, ev.tone === 'bad' ? 'bad' : 'epic');
-    this.pushFx('event', ev.icon + ' 命运事件 · ' + ev.name, player.name + '：' + ev.desc);
+    this.pushFx('event', ev.icon + ' ' + player.name + ' · ' + ev.name, ev.desc);
 
     switch (ev.id) {
       case 'potion_clue':
@@ -1617,10 +1684,15 @@ window.Guimi = window.Guimi || {};
 
       this.state.phase = 'pre_roll';
       this.log('▶️ 第 ' + this.state.turnNumber + ' 回合 — 轮到 ' + nextP.avatar + ' ' + nextP.name + ' 行动。', 'turn');
+      if (nextP.isAI) {
+        this._setBanner(nextP.avatar, '轮到 ' + nextP.name + '（AI）行动', '正在检视手牌并规划路线…', 'normal');
+      } else {
+        this._setBanner(nextP.avatar, '轮到 ' + nextP.name + ' 行动', '可先晋升/使用奇物，或点击魔骰掷骰前进', 'good');
+      }
       this.emit();
 
       if (nextP.isAI) {
-        this._schedule(this._runAITurn.bind(this), 600);
+        this._schedule(this._runAITurn.bind(this), 950);
       }
       return;
     }
@@ -1629,7 +1701,7 @@ window.Guimi = window.Guimi || {};
     this.emit();
     var fallbackP = this.currentPlayer();
     if (fallbackP && fallbackP.isAI) {
-      this._schedule(this._runAITurn.bind(this), 600);
+      this._schedule(this._runAITurn.bind(this), 950);
     }
   };
 
@@ -1693,70 +1765,82 @@ window.Guimi = window.Guimi || {};
     });
   };
 
-  Engine.prototype._aiDoBestActions = function (player) {
-    // 1. 先检查是否需要喝安魂圣歌补理智（利于相邻转途）
-    if (player.sanity <= 2 && this.canPlayerActNow(player)) {
+  /**
+   * AI 单拍执行一个最优先的手牌动作（返回 true 表示执行了动作，供节奏调度留出展示间隔）
+   */
+  Engine.prototype._aiDoSingleBestAction = function (player) {
+    if (!this.canPlayerActNow(player) || player.isGod) return false;
+
+    // 1. 低理智先用安魂圣歌补理智
+    if (player.sanity <= 2) {
       var hymn = player.hand.find(function (c) { return c.kind === 'relic' && c.relicId === 'requiem_hymn'; });
-      if (hymn) this.useRelicCard(player.id, hymn.uid);
+      if (hymn) {
+        this.useRelicCard(player.id, hymn.uid);
+        return true;
+      }
     }
 
-    // 2. 尝试晋升（优先同途径免费晋升；相邻转途则确保转完理智>0，除非一步登神！）
-    var guard = 0;
-    while (guard < 5 && !player.isGod && this.canPlayerActNow(player)) {
-      guard++;
-      var promotables = this.getPromotableCards(player).filter(function (item) {
-        if (item.info.nextSeq === 0) return true;
-        if (item.info.isSwitch && player.sanity <= item.info.switchCost) return false;
-        return true;
-      });
-      if (promotables.length === 0) break;
-      if (player.promotionsThisTurn >= 2 && player.sanity <= 2 && player.currentSeq > 1) break;
-
+    // 2. 尝试晋升（优先同途径免费晋升；相邻转途确保转完理智>0，除非一步登神）
+    var promotables = this.getPromotableCards(player).filter(function (item) {
+      if (item.info.nextSeq === 0) return true;
+      if (item.info.isSwitch && player.sanity <= item.info.switchCost) return false;
+      return true;
+    });
+    if (promotables.length > 0 && !(player.promotionsThisTurn >= 2 && player.sanity <= 2 && player.currentSeq > 1)) {
       promotables.sort(function (a, b) {
         var sa = (a.info.isSwitch ? 0 : 10) + (a.card.kind === 'seq' ? 4 : 1);
         var sb = (b.info.isSwitch ? 0 : 10) + (b.card.kind === 'seq' ? 4 : 1);
         return sb - sa;
       });
       this.promoteWithCard(player.id, promotables[0].card.uid);
-      if (this.state.phase === 'gameover') return true;
+      return true;
     }
 
-    // 3. 卡手时灰雾析出熔炼 + 立即晋升
-    if (!player.isGod && this.canSmelt(player, false) && this.getPromotableCards(player).length === 0) {
+    // 3. 卡手时灰雾析出熔炼
+    if (this.canSmelt(player, false) && this.getPromotableCards(player).length === 0) {
       var cost = this.getSmeltCost(player);
       var uselessCount = player.hand.filter(function (c) {
         return this._scoreCardFor(player, c) <= 18;
       }, this).length;
       if (uselessCount >= cost || player.hand.length >= 6) {
         this.startSmelt(player.id, false);
-        var p2 = this.getPromotableCards(player);
-        if (p2.length > 0 && (player.promotionsThisTurn < 2 || player.sanity > 2 || player.currentSeq === 1)) {
-          this.promoteWithCard(player.id, p2[0].card.uid);
-          if (this.state.phase === 'gameover') return true;
-        }
+        return true;
       }
     }
 
     // 4. 主动使用非位移奇物牌
-    if (this.canPlayerActNow(player)) {
-      var usableRelic = player.hand.find(function (c) {
-        if (c.kind !== 'relic') return false;
-        if (c.relicId === 'spirit_door') return false;
-        if (c.relicId === 'requiem_hymn' && player.sanity >= 4) return false;
-        if (c.relicId === 'fate_dice' && player.controlDice) return false;
-        return true;
-      });
-      if (usableRelic) {
-        this.useRelicCard(player.id, usableRelic.uid);
-        var p3 = this.getPromotableCards(player);
-        if (p3.length > 0 && !player.isGod && this.canPlayerActNow(player)) {
-          this.promoteWithCard(player.id, p3[0].card.uid);
-          if (this.state.phase === 'gameover') return true;
-        }
-      }
+    var usableRelic = player.hand.find(function (c) {
+      if (c.kind !== 'relic') return false;
+      if (c.relicId === 'spirit_door') return false;
+      if (c.relicId === 'requiem_hymn' && player.sanity >= 4) return false;
+      if (c.relicId === 'fate_dice' && player.controlDice) return false;
+      return true;
+    });
+    if (usableRelic) {
+      this.useRelicCard(player.id, usableRelic.uid);
+      return true;
     }
 
     return false;
+  };
+
+  Engine.prototype._aiRunActionChain = function (player, expectedPhase, onDone) {
+    var self = this;
+    var stepsDone = 0;
+
+    function nextBeat() {
+      if (self.state.phase !== expectedPhase || self.state.phase === 'gameover') return;
+      if (stepsDone < 5 && self._aiDoSingleBestAction(player)) {
+        stepsDone++;
+        if (self.state.phase === 'gameover') return;
+        // 每个晋升/熔炼/奇物动作后停顿 1.15 秒，避免播报互相顶掉
+        self._schedule(nextBeat, 1150);
+        return;
+      }
+      if (onDone) onDone(stepsDone > 0);
+    }
+
+    nextBeat();
   };
 
   Engine.prototype._scoreTileForAI = function (player, tilePos, passedStart) {
@@ -1821,30 +1905,30 @@ window.Guimi = window.Guimi || {};
     var player = this.currentPlayer();
     if (!player || !player.isAI || this.state.phase !== 'pre_roll') return;
 
-    if (this._aiDoBestActions(player)) return;
-
     var self = this;
-    this.emit();
-    this._schedule(function () {
+    this._aiRunActionChain(player, 'pre_roll', function (didAction) {
       if (self.state.phase !== 'pre_roll') return;
-      var chosen = player.controlDice ? self._aiPickBestControlledRoll(player) : null;
-      self.rollDice(chosen);
-    }, 450);
+      self._schedule(function () {
+        if (self.state.phase !== 'pre_roll') return;
+        var chosen = player.controlDice ? self._aiPickBestControlledRoll(player) : null;
+        self.rollDice(chosen);
+      }, didAction ? 550 : 380);
+    });
   };
 
   Engine.prototype._runAIPostRoll = function () {
     var player = this.currentPlayer();
     if (!player || !player.isAI || this.state.phase !== 'post_roll') return;
 
-    if (this._aiDoBestActions(player)) return;
-
     var self = this;
-    this.emit();
-    this._schedule(function () {
-      if (self.state.phase === 'post_roll') {
-        self.endTurn();
-      }
-    }, 500);
+    this._aiRunActionChain(player, 'post_roll', function (didAction) {
+      if (self.state.phase !== 'post_roll') return;
+      self._schedule(function () {
+        if (self.state.phase === 'post_roll') {
+          self.endTurn();
+        }
+      }, didAction ? 1050 : 650);
+    });
   };
 
   G.Engine = Engine;

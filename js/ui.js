@@ -43,7 +43,8 @@ window.Guimi = window.Guimi || {};
     viewMode: '25d',
     lastRivalsSig: '',
     lastSelfSig: '',
-    lastHandSig: ''
+    lastHandSig: '',
+    lastEventSeq: 0
   };
 
   var engine = null;
@@ -460,7 +461,14 @@ window.Guimi = window.Guimi || {};
   function renderDiceFace(num, isRolling) {
     var stage = $('dice-cube');
     if (!stage) return;
-    stage.innerHTML = G.ART.occultDie(num, isRolling);
+    var v = (num >= 1 && num <= 6) ? num : 1;
+    var cube = stage.querySelector('.cube-3d');
+    if (!cube) {
+      stage.innerHTML = G.ART.occultDie(v, isRolling);
+      return;
+    }
+    cube.classList.toggle('is-rolling', !!isRolling);
+    cube.setAttribute('data-face', String(v));
   }
 
   function renderGame(state) {
@@ -944,16 +952,18 @@ window.Guimi = window.Guimi || {};
       tokWrap.innerHTML = '';
     }
 
-    // 高亮可选分叉星轨连线
+    // 高亮可选分叉星轨连线或 AI 刚选中的分叉星轨
     var svg = $('board-paths-svg');
     if (svg) {
+      var aiEdge = state.aiChosenEdge;
       var groups = svg.querySelectorAll('.board-edge-group');
       for (var g = 0; g < groups.length; g++) {
         var grp = groups[g];
         var fromId = parseInt(grp.getAttribute('data-from'), 10);
         var toId = parseInt(grp.getAttribute('data-to'), 10);
         var isChoiceEdge = !!(bc && fromId === bc.fromPos && optionNextMap[toId]);
-        grp.classList.toggle('edge-choice', isChoiceEdge);
+        var isAiEdge = !!(aiEdge && fromId === aiEdge.from && toId === aiEdge.to);
+        grp.classList.toggle('edge-choice', isChoiceEdge || isAiEdge);
       }
     }
 
@@ -980,6 +990,25 @@ window.Guimi = window.Guimi || {};
 
     var faceVal = state.lastDice ? state.lastDice.value : 1;
     renderDiceFace(faceVal, state.rollingAnim);
+
+    // 清晰展示最近一次掷骰结果徽章（谁掷出了几点）
+    var dicePill = $('dice-result-pill');
+    if (dicePill) {
+      if (state.lastDice) {
+        dicePill.classList.remove('hidden');
+        dicePill.classList.toggle('is-rolling', !!state.rollingAnim);
+        dicePill.style.setProperty('--dp-color', state.lastDice.playerColor || '#f8de9d');
+        if (state.rollingAnim) {
+          dicePill.innerHTML = '<span class="dp-who">' + escapeHtml(state.lastDice.playerName || '') + '</span><span class="dp-val">掷骰中…</span>';
+        } else {
+          dicePill.innerHTML =
+            '<span class="dp-who">' + escapeHtml(state.lastDice.playerName || '') + '</span>' +
+            '<span class="dp-val">' + (state.lastDice.controlled ? '控骰 ' : '') + state.lastDice.value + ' 点</span>';
+        }
+      } else {
+        dicePill.classList.add('hidden');
+      }
+    }
 
     var rollBtn = $('btn-roll-dice');
     var rollLbl = $('btn-roll-label');
@@ -1064,13 +1093,19 @@ window.Guimi = window.Guimi || {};
       }
     }
 
-    // 最新事件播报条
+    // 最新事件播报条（内容更新时高亮闪烁提示，不漏看 AI 操作）
     var banner = $('event-banner');
     banner.className = 'event-banner' + (state.lastEvent && state.lastEvent.tone ? ' tone-' + state.lastEvent.tone : '');
     if (state.lastEvent) {
       $('event-banner-icon').innerHTML = richHtml(state.lastEvent.icon || '🌫️');
       $('event-banner-title').innerHTML = richHtml(state.lastEvent.title || '');
       $('event-banner-desc').innerHTML = richHtml(state.lastEvent.desc || '');
+      if (state.lastEvent.seq && state.lastEvent.seq !== uiState.lastEventSeq) {
+        uiState.lastEventSeq = state.lastEvent.seq;
+        banner.classList.remove('banner-flash');
+        void banner.offsetWidth;
+        banner.classList.add('banner-flash');
+      }
     }
   }
 
@@ -1392,10 +1427,10 @@ window.Guimi = window.Guimi || {};
     void toast.offsetWidth;
 
     if (uiState.fxTimer) clearTimeout(uiState.fxTimer);
-    var duration = (t === 'promote' || t === 'switch' || t === 'madness' || t === 'event') ? 1650 : 1200;
+    var duration = (t === 'promote' || t === 'switch' || t === 'madness' || t === 'event' || t === 'steal') ? 2450 : 1850;
     uiState.fxTimer = setTimeout(function () {
       toast.classList.add('hidden');
-    }, Math.round(duration / Math.max(1, engine.speedMultiplier * 0.75)));
+    }, Math.round(duration / Math.max(1, engine.speedMultiplier * 0.78)));
   }
 
   function renderBattleLogs(state) {
