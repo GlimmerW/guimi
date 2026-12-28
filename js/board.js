@@ -2,10 +2,10 @@
  * 《诡秘之主：神之阶梯》28格环形地图与 10 种精选神秘学随机命运事件池
  * （其余 10 种拓展随机事件已归档在 backup/old_one_and_extra_events_backup.js）
  */
-window.Guimi = window.Guimi || {};
-
-(function (G) {
+(function (root) {
   'use strict';
+  root.Guimi = root.Guimi || {};
+  var G = root.Guimi;
 
   /**
    * 8×8 外圈环形坐标映射（CSS Grid 1-based row/col）
@@ -358,4 +358,4 @@ window.Guimi = window.Guimi || {};
       desc: '命运出现奇妙叠影：你获得一次额外的掷骰行动机会！'
     }
   ];
-})(window.Guimi);
+})(typeof window !== 'undefined' ? window : globalThis);

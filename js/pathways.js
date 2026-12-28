@@ -1,10 +1,10 @@
 /**
  * 《诡秘之主：神之阶梯》22条非凡途径、220个原著序列、9大源质/旧日分组与真神神权定义
  */
-window.Guimi = window.Guimi || {};
-
-(function (G) {
+(function (root) {
   'use strict';
+  root.Guimi = root.Guimi || {};
+  var G = root.Guimi;
 
   /**
    * 9大源质 / 旧日相邻途径分组
@@ -613,4 +613,4 @@ window.Guimi = window.Guimi || {};
     }
     return null;
   };
-})(window.Guimi);
+})(typeof window !== 'undefined' ? window : globalThis);

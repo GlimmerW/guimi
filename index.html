@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0b0d17" />
   <title>诡秘之主 · 神之阶梯 | 22途径塔罗棋盘卡牌</title>
-  <link rel="stylesheet" href="css/style.css?v=20261229a" />
+  <link rel="stylesheet" href="css/style.css?v=20261229b" />
 </head>
 <body>
   <!-- 背景神秘学氛围层：深空星云 + 流动灰雾 + 发丝鎏金星盘星座线 -->
@@ -107,8 +107,13 @@
             <button type="button" class="pill-btn active" data-count="4">4人</button>
           </div>
         </div>
+        <div class="lobby-mode-tabs" id="lobby-mode-tabs">
+          <button type="button" class="mode-tab active" data-mode="local">本地单机 / 热座</button>
+          <button type="button" class="mode-tab" data-mode="online">🌐 在线开房联机</button>
+        </div>
         <div id="lobby-players-grid" class="lobby-players-grid"></div>
-        <div class="lobby-hint-strip">
+        <div id="lobby-online-panel" class="lobby-online-panel hidden"></div>
+        <div id="lobby-left-hint" class="lobby-hint-strip">
           <span><span class="ico-slot" data-ico="candle"></span> 起手每人获 <strong>3 张途径牌</strong>（保底 1 张序列 9），支持 1人+AI 或本地多人热座</span>
         </div>
       </div>
@@ -155,6 +160,7 @@
     <header class="game-topbar">
       <div class="topbar-left">
         <span class="brand-mini"><span class="ico-slot" data-ico="fog"></span> 诡秘之主 · 神之阶梯</span>
+        <button type="button" id="top-room-badge" class="meta-chip room-chip hidden" title="点击复制房间邀请链接"></button>
         <span id="top-turn-badge" class="meta-chip gold">第 1 回合</span>
         <span id="top-deck-badge" class="meta-chip">牌库 0 · 弃牌 0</span>
         <span id="top-pool-badge" class="meta-chip pool-chip">活跃途径</span>
@@ -346,13 +352,14 @@
     <p id="tile-toast-desc"></p>
   </div>
 
-  <!-- 按依赖顺序加载经典脚本（支持直接双击 file:// 打开，无需构建服务器） -->
-  <script defer src="js/pathways.js?v=20261229a"></script>
-  <script defer src="js/board.js?v=20261229a"></script>
-  <script defer src="js/asset_config.js?v=20261229a"></script>
-  <script defer src="js/art.js?v=20261229a"></script>
-  <script defer src="js/sfx.js?v=20261229a"></script>
-  <script defer src="js/engine.js?v=20261229a"></script>
-  <script defer src="js/ui.js?v=20261229a"></script>
+  <!-- 按依赖顺序加载经典脚本（支持本地打开与在线联机服务端运行） -->
+  <script defer src="js/pathways.js?v=20261229b"></script>
+  <script defer src="js/board.js?v=20261229b"></script>
+  <script defer src="js/asset_config.js?v=20261229b"></script>
+  <script defer src="js/art.js?v=20261229b"></script>
+  <script defer src="js/sfx.js?v=20261229b"></script>
+  <script defer src="js/engine.js?v=20261229b"></script>
+  <script defer src="js/net.js?v=20261229b"></script>
+  <script defer src="js/ui.js?v=20261229b"></script>
 </body>
 </html>

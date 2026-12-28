@@ -15,11 +15,16 @@ window.Guimi = window.Guimi || {};
 
   // 大厅配置状态（默认全部 9 大源质 · 22 条途径全开）
   var lobbyState = {
+    mode: 'local', // 'local' | 'online'
     playerCount: 4,
     roster: DEFAULT_ROSTER.map(function (r) { return Object.assign({}, r); }),
     selectedSefirot: G.SEFIROT_ORDER ? G.SEFIROT_ORDER.slice() : Object.keys(G.SEFIROT_GROUPS),
     customMode: false,
-    customPathways: G.ALL_PATHWAY_IDS ? G.ALL_PATHWAY_IDS.slice() : ['fool', 'error', 'door']
+    customPathways: G.ALL_PATHWAY_IDS ? G.ALL_PATHWAY_IDS.slice() : ['fool', 'error', 'door'],
+    onlineNick: '克莱恩',
+    joinCodeInput: '',
+    onlineError: '',
+    onlineBusy: false
   };
 
   // UI 局部状态
@@ -48,6 +53,67 @@ window.Guimi = window.Guimi || {};
   };
 
   var engine = null;
+
+  function isOnlineMode() {
+    return !!(G.Net && G.Net.isOnline());
+  }
+
+  function getActiveState() {
+    if (isOnlineMode()) {
+      return G.Net.getGameState() || { phase: 'setup', players: [], activePathways: [], logs: [] };
+    }
+    return engine ? engine.state : { phase: 'setup', players: [], activePathways: [], logs: [] };
+  }
+
+  function isMyOnlineTurn(state, player) {
+    if (!player || !state) return false;
+    var cur = state.players && state.players[state.currentPlayerIndex];
+    if (!cur || cur.id !== player.id) return false;
+    if (isOnlineMode()) {
+      return player.id === G.Net.getMySeatId() && !player.isAI;
+    }
+    return !player.isAI;
+  }
+
+  function canPlayerActInUi(state, player) {
+    if (!state || !player) return false;
+    if (state.phase !== 'pre_roll' && state.phase !== 'post_roll') return false;
+    if (state.pendingPrompt || state.waitingPrompt) return false;
+    return isMyOnlineTurn(state, player);
+  }
+
+  function copyTextToClipboard(text, okMsg) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        showBriefNotice('📋', '已复制邀请链接', okMsg || text);
+      }).catch(function () {
+        window.prompt('复制以下房间邀请链接发给好友：', text);
+      });
+    } else {
+      window.prompt('复制以下房间邀请链接发给好友：', text);
+    }
+  }
+
+  function syncRoomPathwaysIfHost() {
+    if (!isOnlineMode() || !G.Net.isHost()) return;
+    var room = G.Net.getRoom();
+    if (!room || room.status !== 'lobby') return;
+    var pathways = getChosenPathwaysForStart();
+    G.Net.updateConfig({ activePathways: pathways }).catch(function (err) {
+      lobbyState.onlineError = err.message || '同步途径配置失败';
+      renderLobby();
+    });
+  }
+
+  function applyRemoteRoomToLobbyState(room) {
+    if (!room) return;
+    lobbyState.mode = 'online';
+    lobbyState.playerCount = room.playerCount || 4;
+    if (Array.isArray(room.activePathways)) {
+      lobbyState.customPathways = room.activePathways.slice();
+      syncSefirotFromPathways();
+    }
+  }
 
   function $(id) { return document.getElementById(id); }
 
@@ -83,73 +149,254 @@ window.Guimi = window.Guimi || {};
   // ==================== 大厅渲染与事件 ====================
 
   function renderLobby() {
-    // 人数切换按钮
+    var inRoom = isOnlineMode();
+    var room = inRoom ? G.Net.getRoom() : null;
+    var isGuestInRoom = !!(inRoom && room && !room.isHost);
+
+    var modeTabs = document.querySelectorAll('#lobby-mode-tabs .mode-tab');
+    for (var mt = 0; mt < modeTabs.length; mt++) {
+      var m = modeTabs[mt].getAttribute('data-mode');
+      modeTabs[mt].classList.toggle('active', m === lobbyState.mode);
+      modeTabs[mt].disabled = inRoom && m === 'local';
+    }
+
     var countBtns = $('lobby-player-count').querySelectorAll('.pill-btn');
     for (var i = 0; i < countBtns.length; i++) {
       var c = parseInt(countBtns[i].getAttribute('data-count'), 10);
       countBtns[i].classList.toggle('active', c === lobbyState.playerCount);
+      countBtns[i].disabled = isGuestInRoom;
     }
 
-    // 玩家席位卡片
     var pGrid = $('lobby-players-grid');
-    pGrid.innerHTML = '';
-    for (var idx = 0; idx < lobbyState.playerCount; idx++) {
-      (function (slotIdx) {
-        var r = lobbyState.roster[slotIdx];
-        var card = document.createElement('div');
-        card.className = 'lobby-player-slot';
-        card.style.setProperty('--slot-color', r.color);
-        card.innerHTML =
-          '<div class="slot-portrait">' + G.ART.portrait(slotIdx) + '</div>' +
-          '<div class="slot-info">' +
-            '<input type="text" class="slot-name-input" maxlength="8" value="' + escapeHtml(r.name) + '" aria-label="玩家昵称" />' +
-            '<div class="role-switch">' +
-              '<button type="button" class="role-opt human' + (!r.isAI ? ' active' : '') + '">人类</button>' +
-              '<button type="button" class="role-opt ai' + (r.isAI ? ' active' : '') + '">AI</button>' +
-            '</div>' +
-          '</div>';
+    var onlinePanel = $('lobby-online-panel');
+    var leftHint = $('lobby-left-hint');
 
-        var inp = card.querySelector('.slot-name-input');
-        inp.addEventListener('input', function () {
-          lobbyState.roster[slotIdx].name = inp.value;
-        });
+    if (lobbyState.mode === 'online') {
+      pGrid.classList.add('hidden');
+      onlinePanel.classList.remove('hidden');
+      renderOnlineLobbyPanel(onlinePanel, room);
+      if (leftHint) {
+        leftHint.innerHTML = inRoom
+          ? '<span>' + ico('cosmos') + ' 房主可随时在顶部切 <strong>2~4 人</strong>、在右侧自由勾选<strong>源质与途径数目</strong>，未满席位开局自动由 AI 补位</span>'
+          : '<span>' + ico('cosmos') + ' 创建房间后把<strong>邀请链接或 4 位房间号</strong>发给好友即可异地同局对战，各自手牌私密防偷窥</span>';
+      }
+    } else {
+      pGrid.classList.remove('hidden');
+      onlinePanel.classList.add('hidden');
+      if (leftHint) {
+        leftHint.innerHTML = '<span>' + ico('candle') + ' 起手每人获 <strong>3 张途径牌</strong>（保底 1 张序列 9），支持 1人+AI 或本地多人热座</span>';
+      }
+      pGrid.innerHTML = '';
+      for (var idx = 0; idx < lobbyState.playerCount; idx++) {
+        (function (slotIdx) {
+          var r = lobbyState.roster[slotIdx];
+          var card = document.createElement('div');
+          card.className = 'lobby-player-slot';
+          card.style.setProperty('--slot-color', r.color);
+          card.innerHTML =
+            '<div class="slot-portrait">' + G.ART.portrait(slotIdx) + '</div>' +
+            '<div class="slot-info">' +
+              '<input type="text" class="slot-name-input" maxlength="8" value="' + escapeHtml(r.name) + '" aria-label="玩家昵称" />' +
+              '<div class="role-switch">' +
+                '<button type="button" class="role-opt human' + (!r.isAI ? ' active' : '') + '">人类</button>' +
+                '<button type="button" class="role-opt ai' + (r.isAI ? ' active' : '') + '">AI</button>' +
+              '</div>' +
+            '</div>';
 
-        card.querySelector('.role-opt.human').addEventListener('click', function () {
-          G.SFX.click();
-          lobbyState.roster[slotIdx].isAI = false;
-          renderLobby();
-        });
-        card.querySelector('.role-opt.ai').addEventListener('click', function () {
-          G.SFX.click();
-          lobbyState.roster[slotIdx].isAI = true;
-          renderLobby();
-        });
-        pGrid.appendChild(card);
-      })(idx);
+          var inp = card.querySelector('.slot-name-input');
+          inp.addEventListener('input', function () {
+            lobbyState.roster[slotIdx].name = inp.value;
+          });
+
+          card.querySelector('.role-opt.human').addEventListener('click', function () {
+            G.SFX.click();
+            lobbyState.roster[slotIdx].isAI = false;
+            renderLobby();
+          });
+          card.querySelector('.role-opt.ai').addEventListener('click', function () {
+            G.SFX.click();
+            lobbyState.roster[slotIdx].isAI = true;
+            renderLobby();
+          });
+          pGrid.appendChild(card);
+        })(idx);
+      }
     }
 
-    // 源质多选模式（默认） vs 单条途径精细微调模式
     var toggleBtn = $('btn-toggle-custom');
     var presetsGrid = $('lobby-presets-grid');
     var customPicker = $('lobby-custom-picker');
 
     toggleBtn.classList.toggle('active', lobbyState.customMode);
-    toggleBtn.innerHTML = lobbyState.customMode ? '↩ 按源质选择' : (ico('sliders') + ' 单途微调');
+    toggleBtn.disabled = isGuestInRoom;
+    toggleBtn.innerHTML = isGuestInRoom
+      ? '🔒 由房主配置'
+      : (lobbyState.customMode ? '↩ 按源质选择' : (ico('sliders') + ' 单途微调'));
 
-    if (lobbyState.customMode) {
+    if (lobbyState.customMode && !isGuestInRoom) {
       presetsGrid.classList.add('hidden');
       customPicker.classList.remove('hidden');
       renderCustomPathways();
     } else {
       presetsGrid.classList.remove('hidden');
       customPicker.classList.add('hidden');
-      renderSefirotPicker();
+      renderSefirotPicker(isGuestInRoom);
     }
 
-    // 校验开始按钮（至少选择 2 条途径）
     var chosenCount = getChosenPathwaysForStart().length;
     var startBtn = $('btn-start-game');
-    startBtn.disabled = chosenCount < 2;
+    var startLabel = startBtn.querySelector('span:last-child');
+    if (lobbyState.mode === 'online') {
+      if (!inRoom) {
+        startBtn.disabled = true;
+        if (startLabel) startLabel.textContent = '请先在左侧创建或加入房间';
+      } else if (isGuestInRoom) {
+        startBtn.disabled = true;
+        if (startLabel) startLabel.textContent = '⏳ 等待房主开启联机对局…';
+      } else {
+        startBtn.disabled = chosenCount < 2 || lobbyState.onlineBusy;
+        if (startLabel) startLabel.textContent = chosenCount < 2 ? '请至少选择 2 条途径' : '✦ 开启联机对局 ✦';
+      }
+    } else {
+      startBtn.disabled = chosenCount < 2;
+      if (startLabel) startLabel.textContent = '✦ 开启第五纪对局 ✦';
+    }
+  }
+
+  function renderOnlineLobbyPanel(host, room) {
+    host.innerHTML = '';
+
+    if (lobbyState.onlineError) {
+      var errEl = document.createElement('div');
+      errEl.className = 'online-error-banner';
+      errEl.textContent = '⚠️ ' + lobbyState.onlineError;
+      host.appendChild(errEl);
+    }
+
+    if (!room) {
+      var isFileProto = window.location.protocol === 'file:';
+      var box = document.createElement('div');
+      box.className = 'online-entry-box';
+      box.innerHTML =
+        (isFileProto ? '<div class="online-error-banner">⚠️ 当前为本地双击文件打开，在线联机需通过 Cloud Run 网址或 npm start 访问。</div>' : '') +
+        '<div class="online-field">' +
+          '<label>你的昵称</label>' +
+          '<input type="text" id="online-nick-input" class="online-input" maxlength="10" placeholder="输入昵称（如 克莱恩）" value="' + escapeHtml(lobbyState.onlineNick) + '" />' +
+        '</div>' +
+        '<button type="button" id="btn-create-room" class="btn-online-create"' + (lobbyState.onlineBusy || isFileProto ? ' disabled' : '') + '>' +
+          '✦ 创建联机房间（使用当前人数与途径池）' +
+        '</button>' +
+        '<div class="online-divider"><span>或输入好友的 4 位房间号</span></div>' +
+        '<div class="online-join-row">' +
+          '<input type="text" id="online-code-input" class="online-input code-input" maxlength="6" placeholder="如 AB2K" value="' + escapeHtml(lobbyState.joinCodeInput) + '" />' +
+          '<button type="button" id="btn-join-room" class="btn-online-join"' + (lobbyState.onlineBusy || isFileProto ? ' disabled' : '') + '>加入房间</button>' +
+        '</div>';
+
+      host.appendChild(box);
+
+      var nickInp = box.querySelector('#online-nick-input');
+      var codeInp = box.querySelector('#online-code-input');
+      nickInp.addEventListener('input', function () { lobbyState.onlineNick = nickInp.value; });
+      codeInp.addEventListener('input', function () {
+        lobbyState.joinCodeInput = codeInp.value.toUpperCase();
+        codeInp.value = lobbyState.joinCodeInput;
+      });
+
+      box.querySelector('#btn-create-room').addEventListener('click', function () {
+        G.SFX.click();
+        var paths = getChosenPathwaysForStart();
+        if (paths.length < 2) {
+          lobbyState.onlineError = '请先在右侧至少选择 2 条途径再创建房间';
+          renderLobby();
+          return;
+        }
+        lobbyState.onlineBusy = true;
+        lobbyState.onlineError = '';
+        renderLobby();
+        G.Net.createRoom({
+          name: lobbyState.onlineNick,
+          playerCount: lobbyState.playerCount,
+          activePathways: paths
+        }).then(function () {
+          lobbyState.onlineBusy = false;
+          renderLobby();
+        }).catch(function (err) {
+          lobbyState.onlineBusy = false;
+          lobbyState.onlineError = err.message || '创建房间失败';
+          renderLobby();
+        });
+      });
+
+      box.querySelector('#btn-join-room').addEventListener('click', function () {
+        G.SFX.click();
+        if (!lobbyState.joinCodeInput.trim()) {
+          lobbyState.onlineError = '请输入 4 位房间号';
+          renderLobby();
+          return;
+        }
+        lobbyState.onlineBusy = true;
+        lobbyState.onlineError = '';
+        renderLobby();
+        G.Net.joinRoom(lobbyState.joinCodeInput, lobbyState.onlineNick).then(function () {
+          lobbyState.onlineBusy = false;
+          renderLobby();
+        }).catch(function (err) {
+          lobbyState.onlineBusy = false;
+          lobbyState.onlineError = err.message || '加入房间失败';
+          renderLobby();
+        });
+      });
+      return;
+    }
+
+    var header = document.createElement('div');
+    header.className = 'online-room-header';
+    header.innerHTML =
+      '<div class="room-code-wrap">' +
+        '<span class="room-code-label">房间号</span>' +
+        '<strong class="room-code-val">' + escapeHtml(room.code) + '</strong>' +
+      '</div>' +
+      '<div class="room-header-btns">' +
+        '<button type="button" id="btn-copy-invite" class="btn-brass-sm">📋 复制邀请链接</button>' +
+        '<button type="button" id="btn-leave-room" class="btn-brass-sm danger">退出</button>' +
+      '</div>';
+    host.appendChild(header);
+
+    header.querySelector('#btn-copy-invite').addEventListener('click', function () {
+      G.SFX.click();
+      copyTextToClipboard(G.Net.getInviteUrl(), '发给好友打开即可直接加入房间 ' + room.code);
+    });
+    header.querySelector('#btn-leave-room').addEventListener('click', function () {
+      G.SFX.click();
+      G.Net.leaveRoom();
+      lobbyState.onlineError = '';
+      renderLobby();
+    });
+
+    var seatsGrid = document.createElement('div');
+    seatsGrid.className = 'online-seats-grid';
+    var activeSeats = room.seats.slice(0, room.playerCount);
+    activeSeats.forEach(function (s) {
+      var slot = document.createElement('div');
+      slot.className = 'online-seat-card' + (s.occupied ? ' occupied' : ' empty-ai') + (s.isMe ? ' is-me' : '');
+      slot.style.setProperty('--slot-color', s.color);
+      var badges = '';
+      if (s.isHostSeat) badges += '<span class="os-tag host">房主</span>';
+      if (s.isMe) badges += '<span class="os-tag me">我</span>';
+      if (s.occupied) {
+        badges += s.connected ? '<span class="os-tag on">● 在线</span>' : '<span class="os-tag off">● 离线</span>';
+      } else {
+        badges += '<span class="os-tag ai">空位 · AI补位</span>';
+      }
+      slot.innerHTML =
+        '<div class="slot-portrait">' + G.ART.portrait(s.seatId) + '</div>' +
+        '<div class="os-info">' +
+          '<div class="os-name">' + escapeHtml(s.occupied ? s.name : ('席位 ' + (s.seatId + 1) + '（' + s.name + '）')) + '</div>' +
+          '<div class="os-tags">' + badges + '</div>' +
+        '</div>';
+      seatsGrid.appendChild(slot);
+    });
+    host.appendChild(seatsGrid);
   }
 
   function syncPathwaysFromSefirot() {
@@ -165,44 +412,54 @@ window.Guimi = window.Guimi || {};
     });
   }
 
-  function renderSefirotPicker() {
+  function renderSefirotPicker(readOnly) {
     var wrap = $('lobby-presets-grid');
     wrap.innerHTML = '';
 
     var order = G.SEFIROT_ORDER || Object.keys(G.SEFIROT_GROUPS);
-    var activePaths = G.getPathwaysBySefirot(lobbyState.selectedSefirot);
-    var isAll = lobbyState.selectedSefirot.length === order.length;
+    var activePaths = readOnly ? lobbyState.customPathways.slice() : G.getPathwaysBySefirot(lobbyState.selectedSefirot);
+    var isAll = activePaths.length >= G.PATHWAYS.length;
 
     var toolbar = document.createElement('div');
     toolbar.className = 'sefirot-toolbar';
-    toolbar.innerHTML =
-      '<div class="sefirot-quick-btns">' +
-        '<button type="button" class="quick-pool-btn' + (isAll ? ' active' : '') + '" data-q="all">✦ 全部22途径</button>' +
-        '<button type="button" class="quick-pool-btn" data-q="lotm">源堡三途</button>' +
-        '<button type="button" class="quick-pool-btn" data-q="random">🎲 随机3源质</button>' +
-        '<button type="button" class="quick-pool-btn ghost" data-q="clear">清空</button>' +
-      '</div>' +
-      '<span class="gold-tag">已选 ' + lobbyState.selectedSefirot.length + '/9 源质 · ' + activePaths.length + ' 途径</span>';
+    if (readOnly) {
+      toolbar.innerHTML =
+        '<span class="sefirot-ro-hint">当前房间活跃途径（随房主实时同步）</span>' +
+        '<span class="gold-tag">共 ' + activePaths.length + ' 条途径</span>';
+    } else {
+      toolbar.innerHTML =
+        '<div class="sefirot-quick-btns">' +
+          '<button type="button" class="quick-pool-btn' + (isAll ? ' active' : '') + '" data-q="all">✦ 全部22途径</button>' +
+          '<button type="button" class="quick-pool-btn" data-q="lotm">源堡三途</button>' +
+          '<button type="button" class="quick-pool-btn" data-q="random">🎲 随机3源质</button>' +
+          '<button type="button" class="quick-pool-btn ghost" data-q="clear">清空</button>' +
+        '</div>' +
+        '<span class="gold-tag">已选 ' + lobbyState.selectedSefirot.length + '/9 源质 · ' + activePaths.length + ' 途径</span>';
 
-    toolbar.querySelectorAll('.quick-pool-btn').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        G.SFX.click();
-        var q = btn.getAttribute('data-q');
-        if (q === 'all') {
-          lobbyState.selectedSefirot = order.slice();
-        } else if (q === 'lotm') {
-          lobbyState.selectedSefirot = ['sefirah_castle'];
-        } else if (q === 'random') {
-          var shuffled = order.slice().sort(function () { return Math.random() - 0.5; });
-          lobbyState.selectedSefirot = shuffled.slice(0, 3);
-        } else if (q === 'clear') {
-          lobbyState.selectedSefirot = [];
-        }
-        syncPathwaysFromSefirot();
-        renderLobby();
+      toolbar.querySelectorAll('.quick-pool-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          G.SFX.click();
+          var q = btn.getAttribute('data-q');
+          if (q === 'all') {
+            lobbyState.selectedSefirot = order.slice();
+          } else if (q === 'lotm') {
+            lobbyState.selectedSefirot = ['sefirah_castle'];
+          } else if (q === 'random') {
+            var shuffled = order.slice().sort(function () { return Math.random() - 0.5; });
+            lobbyState.selectedSefirot = shuffled.slice(0, 3);
+          } else if (q === 'clear') {
+            lobbyState.selectedSefirot = [];
+          }
+          syncPathwaysFromSefirot();
+          renderLobby();
+          syncRoomPathwaysIfHost();
+        });
       });
-    });
+    }
     wrap.appendChild(toolbar);
+
+    var activePathSet = {};
+    activePaths.forEach(function (pid) { activePathSet[pid] = true; });
 
     var grid = document.createElement('div');
     grid.className = 'sefirot-grid';
@@ -210,14 +467,19 @@ window.Guimi = window.Guimi || {};
     order.forEach(function (gId) {
       var grp = G.SEFIROT_GROUPS[gId];
       var members = G.PATHWAYS.filter(function (p) { return p.group === gId; });
-      var isSel = lobbyState.selectedSefirot.indexOf(gId) >= 0;
+      var pickedMembers = members.filter(function (p) { return !!activePathSet[p.id]; });
+      var isSel = readOnly ? pickedMembers.length > 0 : (lobbyState.selectedSefirot.indexOf(gId) >= 0);
 
       var card = document.createElement('button');
       card.type = 'button';
-      card.className = 'sefirah-card' + (isSel ? ' selected' : '');
+      card.disabled = !!readOnly;
+      card.className = 'sefirah-card' + (isSel ? ' selected' : '') + (readOnly ? ' readonly' : '');
       card.style.setProperty('--sf-color', grp.color || '#f8de9d');
 
-      var namesLine = members.map(function (p) { return p.name; }).join(' · ');
+      var displayMembers = (readOnly && pickedMembers.length > 0 && pickedMembers.length < members.length)
+        ? pickedMembers
+        : members;
+      var namesLine = displayMembers.map(function (p) { return p.name; }).join(' · ');
 
       card.innerHTML =
         '<div class="sf-top">' +
@@ -227,17 +489,20 @@ window.Guimi = window.Guimi || {};
         '</div>' +
         '<div class="sf-paths-text">' + escapeHtml(namesLine) + '</div>';
 
-      card.addEventListener('click', function () {
-        G.SFX.click();
-        var pos = lobbyState.selectedSefirot.indexOf(gId);
-        if (pos >= 0) {
-          lobbyState.selectedSefirot.splice(pos, 1);
-        } else {
-          lobbyState.selectedSefirot.push(gId);
-        }
-        syncPathwaysFromSefirot();
-        renderLobby();
-      });
+      if (!readOnly) {
+        card.addEventListener('click', function () {
+          G.SFX.click();
+          var pos = lobbyState.selectedSefirot.indexOf(gId);
+          if (pos >= 0) {
+            lobbyState.selectedSefirot.splice(pos, 1);
+          } else {
+            lobbyState.selectedSefirot.push(gId);
+          }
+          syncPathwaysFromSefirot();
+          renderLobby();
+          syncRoomPathwaysIfHost();
+        });
+      }
       grid.appendChild(card);
     });
 
@@ -276,6 +541,7 @@ window.Guimi = window.Guimi || {};
         }
         syncSefirotFromPathways();
         renderLobby();
+        syncRoomPathwaysIfHost();
       });
 
       var itemsWrap = box.querySelector('.custom-group-items');
@@ -295,6 +561,7 @@ window.Guimi = window.Guimi || {};
           }
           syncSefirotFromPathways();
           renderLobby();
+          syncRoomPathwaysIfHost();
         });
         itemsWrap.appendChild(b);
       });
@@ -305,6 +572,9 @@ window.Guimi = window.Guimi || {};
   function getChosenPathwaysForStart() {
     if (lobbyState.customMode) {
       return lobbyState.customPathways.slice();
+    }
+    if (isOnlineMode() && G.Net.getRoom() && !G.Net.isHost()) {
+      return (G.Net.getRoom().activePathways || []).slice();
     }
     return G.getPathwaysBySefirot(lobbyState.selectedSefirot);
   }
@@ -360,6 +630,10 @@ window.Guimi = window.Guimi || {};
   // ==================== 主对局状态渲染 ====================
 
   function getViewedPlayer(state) {
+    if (isOnlineMode()) {
+      var myId = G.Net.getMySeatId();
+      if (state.players && state.players[myId]) return state.players[myId];
+    }
     var cur = state.players[state.currentPlayerIndex];
     if (!cur) return null;
     if (!cur.isAI) return cur;
@@ -394,6 +668,18 @@ window.Guimi = window.Guimi || {};
 
     $('lobby-view').classList.add('hidden');
     $('game-view').classList.remove('hidden');
+
+    if (!$('tile-0')) {
+      buildBoardSkeleton();
+    }
+    if (isOnlineMode()) {
+      if (state.activePathways) engine.state.activePathways = state.activePathways.slice();
+      if (state.speedMultiplier) {
+        engine.speedMultiplier = state.speedMultiplier;
+        $('btn-speed').innerHTML = ico('bolt') + ' ' + state.speedMultiplier + 'x';
+        $('m-btn-speed').innerHTML = ico('bolt') + ' ' + state.speedMultiplier + 'x';
+      }
+    }
 
     // 音效与动画特效过渡检测
     if (state.rollingAnim && !uiState.lastRolling) {
@@ -432,8 +718,19 @@ window.Guimi = window.Guimi || {};
     var viewedPlayer = getViewedPlayer(state);
 
     // 顶栏信息
+    var roomBadge = $('top-room-badge');
+    if (roomBadge) {
+      if (isOnlineMode() && G.Net.getRoom()) {
+        roomBadge.classList.remove('hidden');
+        roomBadge.textContent = '🌐 房号 ' + G.Net.getRoom().code;
+      } else {
+        roomBadge.classList.add('hidden');
+      }
+    }
+    var deckLen = state.deckCount != null ? state.deckCount : (state.deck ? state.deck.length : 0);
+    var discLen = state.discardCount != null ? state.discardCount : (state.discardPile ? state.discardPile.length : 0);
     $('top-turn-badge').textContent = '第 ' + state.turnNumber + ' 回合';
-    $('top-deck-badge').textContent = '牌库 ' + state.deck.length + ' · 弃牌 ' + state.discardPile.length;
+    $('top-deck-badge').textContent = '牌库 ' + deckLen + ' · 弃牌 ' + discLen;
     if (state.activePathways.length >= G.PATHWAYS.length) {
       $('top-pool-badge').textContent = '全22途径 · 九大源质';
     } else if (state.activePathways.length > 5) {
@@ -445,7 +742,7 @@ window.Guimi = window.Guimi || {};
         return G.PATHWAY_MAP[id].name;
       }).join(' / ');
     }
-    $('center-mobile-meta').textContent = 'R' + state.turnNumber + ' · 牌' + state.deck.length;
+    $('center-mobile-meta').textContent = 'R' + state.turnNumber + ' · 牌' + deckLen;
 
     // 1. 渲染左栏：玩家列表 & 神之阶梯（以及 2.5D 席位对手卡 & 左下第一人称 HUD）
     renderPlayersPanel(state, curPlayer);
@@ -471,8 +768,9 @@ window.Guimi = window.Guimi || {};
       uiState.staticModalOpen = false;
       renderVictoryModal(state);
     } else if (state.pendingPrompt) {
-      if (uiState.renderedPromptRef !== state.pendingPrompt) {
-        uiState.renderedPromptRef = state.pendingPrompt;
+      var promptKey = state.pendingPrompt.promptId != null ? ('pid_' + state.pendingPrompt.promptId) : state.pendingPrompt;
+      if (uiState.renderedPromptRef !== promptKey) {
+        uiState.renderedPromptRef = promptKey;
         uiState.staticModalOpen = false;
         renderPromptModal(state.pendingPrompt);
       }
@@ -512,12 +810,27 @@ window.Guimi = window.Guimi || {};
         if (p.skipNextTurn) badges += '<span class="s-badge slow">' + ico('pause') + '休整</span>';
         if (p.switchCount > 0) badges += '<span class="s-badge sw">' + ico('switch') + '转' + p.switchCount + '</span>';
 
+        var onlineTag = '';
+        var showTakeover = false;
+        if (isOnlineMode() && !p.isAI) {
+          var isMeSeat = p.id === G.Net.getMySeatId();
+          if (isMeSeat) {
+            onlineTag = '<span class="me-tag">我</span>';
+          } else {
+            onlineTag = p.onlineConnected !== false
+              ? '<span class="net-tag on">在线</span>'
+              : '<span class="net-tag off">离线</span>';
+            if (G.Net.isHost()) showTakeover = true;
+          }
+        }
+
         card.innerHTML =
           '<div class="player-row-top">' +
             '<div class="player-ident">' +
               '<span class="player-avatar-dot">' + G.ART.portrait(p.id) + '</span>' +
               '<span class="player-name">' + escapeHtml(p.name) + '</span>' +
-              (p.isAI ? '<span class="ai-tag">AI</span>' : '') +
+              (p.isAI ? '<span class="ai-tag">AI</span>' : onlineTag) +
+              (showTakeover ? '<button type="button" class="btn-takeover-ai" title="若该玩家掉线或离开，可切换为 AI 接管继续对局">转AI</button>' : '') +
             '</div>' +
             (isCurrent ? '<span class="turn-now-badge">行动中</span>' : '') +
           '</div>' +
@@ -531,6 +844,17 @@ window.Guimi = window.Guimi || {};
             '</div>' +
             '<div class="status-badges">' + badges + '</div>' +
           '</div>';
+
+        var takeoverBtn = card.querySelector('.btn-takeover-ai');
+        if (takeoverBtn) {
+          takeoverBtn.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            G.SFX.click();
+            G.Net.takeoverSeat(p.id).catch(function (err) {
+              showBriefNotice('⚠️', '托管切换失败', err.message || '');
+            });
+          });
+        }
 
         card.addEventListener('click', function () {
           uiState.inspectedPlayerId = p.id;
@@ -649,7 +973,7 @@ window.Guimi = window.Guimi || {};
   }
 
   function openPlayerInspectModal(player) {
-    if (!player || engine.state.pendingPrompt) return;
+    if (!player || getActiveState().pendingPrompt) return;
     uiState.staticModalOpen = true;
     var pInfo = player.pathwayId ? G.PATHWAY_MAP[player.pathwayId] : null;
     var seqDesc = pInfo
@@ -902,8 +1226,8 @@ window.Guimi = window.Guimi || {};
     var phaseHint = $('center-phase-hint');
     var ctrlBar = $('control-dice-bar');
 
-    var isHumanTurn = !curPlayer.isAI;
-    var canRollNow = isHumanTurn && state.phase === 'pre_roll' && !state.pendingPrompt;
+    var isMyTurnNow = isMyOnlineTurn(state, curPlayer);
+    var canRollNow = isMyTurnNow && state.phase === 'pre_roll' && !state.pendingPrompt && !state.waitingPrompt;
 
     rollBtn.disabled = !canRollNow;
     if (rollFpBtn) {
@@ -913,11 +1237,21 @@ window.Guimi = window.Guimi || {};
     if (diceCubeEl) {
       diceCubeEl.classList.toggle('can-roll', canRollNow);
     }
-    if (curPlayer.isAI) {
+    if (state.waitingPrompt) {
+      rollLbl.innerHTML = ico('scales') + ' 等待对手抉择';
+      if (rollFpLbl) rollFpLbl.innerHTML = ico('scales') + ' 等待抉择';
+      if (rollFpSub) rollFpSub.textContent = state.waitingPrompt.playerName;
+      phaseHint.textContent = '⏳ ' + state.waitingPrompt.playerName + ' 正在「' + state.waitingPrompt.title + '」中抉择…';
+    } else if (curPlayer.isAI) {
       rollLbl.innerHTML = ico('hourglass') + ' AI 思考行动中';
       if (rollFpLbl) rollFpLbl.innerHTML = ico('hourglass') + ' AI 行动';
       if (rollFpSub) rollFpSub.textContent = curPlayer.name;
       phaseHint.textContent = curPlayer.name + ' 正在推演命运轨迹…';
+    } else if (isOnlineMode() && !isMyTurnNow) {
+      rollLbl.innerHTML = ico('hourglass') + ' 等待 ' + escapeHtml(curPlayer.name);
+      if (rollFpLbl) rollFpLbl.innerHTML = ico('hourglass') + ' 等待对手';
+      if (rollFpSub) rollFpSub.textContent = curPlayer.name;
+      phaseHint.textContent = '当前轮到 ' + curPlayer.name + ' 行动，请稍候…';
     } else if (state.phase === 'pre_roll') {
       rollLbl.innerHTML = ico('dice') + ' 掷骰前进';
       if (rollFpLbl) rollFpLbl.innerHTML = curPlayer.controlDice ? (ico('target') + ' 控骰/掷骰') : (ico('dice') + ' 掷骰');
@@ -964,7 +1298,7 @@ window.Guimi = window.Guimi || {};
   function renderHandPane(state, curPlayer, viewedPlayer) {
     if (!viewedPlayer) return;
 
-    var isOwnerActing = curPlayer && curPlayer.id === viewedPlayer.id && !curPlayer.isAI && engine.canPlayerActNow(viewedPlayer);
+    var isOwnerActing = canPlayerActInUi(state, viewedPlayer);
     $('hand-owner-title').innerHTML = ico('cards') + ' ' + escapeHtml(viewedPlayer.name) + '的手牌';
     var countPill = $('hand-count-pill');
     countPill.textContent = viewedPlayer.hand.length + ' / 8';
@@ -1026,11 +1360,11 @@ window.Guimi = window.Guimi || {};
     smeltBtn.disabled = !(isOwnerActing && engine.canSmelt(viewedPlayer, false));
 
     var endBtn = $('btn-end-turn');
-    var canEnd = curPlayer && curPlayer.id === viewedPlayer.id && !curPlayer.isAI && state.phase === 'post_roll' && !state.pendingPrompt;
+    var canEnd = isMyOnlineTurn(state, viewedPlayer) && state.phase === 'post_roll' && !state.pendingPrompt && !state.waitingPrompt;
     endBtn.disabled = !canEnd;
     $('btn-end-sub').textContent = canEnd
       ? (viewedPlayer.hand.length > 8 ? '需先弃至8张' : '轮到下一位')
-      : (curPlayer && curPlayer.isAI ? '等待AI结束' : '请先掷骰前进');
+      : (curPlayer && curPlayer.id !== viewedPlayer.id ? ('等待 ' + curPlayer.name) : '请先掷骰前进');
   }
 
   function createTarotCardEl(card, owner, canAct, customClickHandler, isSelectedPick) {
@@ -1152,12 +1486,20 @@ window.Guimi = window.Guimi || {};
           return;
         }
         if (promoCheck.ok && canAct) {
-          engine.promoteWithCard(owner.id, card.uid);
+          if (isOnlineMode()) {
+            G.Net.sendAction('promoteWithCard', { cardUid: card.uid });
+          } else {
+            engine.promoteWithCard(owner.id, card.uid);
+          }
           return;
         }
         if (card.kind === 'relic' && canAct) {
           G.SFX.click();
-          engine.useRelicCard(owner.id, card.uid);
+          if (isOnlineMode()) {
+            G.Net.sendAction('useRelicCard', { cardUid: card.uid });
+          } else {
+            engine.useRelicCard(owner.id, card.uid);
+          }
         }
       });
     }
@@ -1308,21 +1650,23 @@ window.Guimi = window.Guimi || {};
   }
 
   function openLogModal() {
-    if (engine.state.pendingPrompt) return;
+    var st = getActiveState();
+    if (st.pendingPrompt) return;
     uiState.staticModalOpen = true;
+    var logs = st.logs || [];
     showModal({
-      title: '📜 神秘学对局完整记录（共 ' + engine.state.logs.length + ' 条）',
+      title: '📜 神秘学对局完整记录（共 ' + logs.length + ' 条）',
       desc: '按最新时间倒序排列，记录每一回合的掷骰、事件、偷牌、理智变化与晋升历程。',
       closable: true,
       wide: true
     });
     var list = document.createElement('div');
     list.className = 'battle-log-list';
-    if (engine.state.logs.length === 0) {
+    if (logs.length === 0) {
       list.innerHTML = '<div class="log-item">暂无对局记录</div>';
     } else {
-      for (var i = 0; i < engine.state.logs.length; i++) {
-        var item = engine.state.logs[i];
+      for (var i = 0; i < logs.length; i++) {
+        var item = logs[i];
         var div = document.createElement('div');
         div.className = 'log-item ' + (item.tone || 'normal');
         div.innerHTML = '<span class="log-turn-tag">[回合' + item.turn + ']</span>' + richHtml(item.text);
@@ -1352,8 +1696,17 @@ window.Guimi = window.Guimi || {};
     uiState.staticModalOpen = false;
   }
 
+  function resolveActivePrompt(val) {
+    if (isOnlineMode()) {
+      G.Net.sendAction('resolvePrompt', { value: val });
+    } else {
+      engine.resolvePrompt(val);
+    }
+  }
+
   function renderPromptModal(prompt) {
-    var owner = engine.state.players[prompt.playerId] || engine.currentPlayer();
+    var st = getActiveState();
+    var owner = (st.players && st.players[prompt.playerId]) || (st.players && st.players[st.currentPlayerIndex]);
 
     if (prompt.type === 'choice' || prompt.type === 'pick_pathway') {
       showModal({ title: prompt.title, desc: prompt.desc, closable: false });
@@ -1366,7 +1719,7 @@ window.Guimi = window.Guimi || {};
         b.innerHTML = '<span>' + richHtml(opt.label) + '</span><span>➔</span>';
         b.addEventListener('click', function () {
           G.SFX.click();
-          engine.resolvePrompt(opt.id);
+          resolveActivePrompt(opt.id);
         });
         list.appendChild(b);
       });
@@ -1390,7 +1743,7 @@ window.Guimi = window.Guimi || {};
           '<span>' + ico('cards') + ' ' + t.hand.length + '张 · ' + ico('heart') + t.sanity + '/' + t.maxSanity + '</span>';
         b.addEventListener('click', function () {
           G.SFX.click();
-          engine.resolvePrompt(t.id);
+          resolveActivePrompt(t.id);
         });
         pList.appendChild(b);
       });
@@ -1404,7 +1757,7 @@ window.Guimi = window.Guimi || {};
       grid.className = 'modal-cards-grid';
       prompt.cards.forEach(function (card) {
         var cEl = createTarotCardEl(card, owner, false, function (picked) {
-          engine.resolvePrompt(picked.uid);
+          resolveActivePrompt(picked.uid);
         }, false);
         grid.appendChild(cEl);
       });
@@ -1423,7 +1776,6 @@ window.Guimi = window.Guimi || {};
         body.innerHTML = '';
         footer.innerHTML = '';
 
-        // 若可选凝聚的目标途径（凡人或存在同源相邻途径）
         if (prompt.needPickPathway && prompt.pathways && prompt.pathways.length > 0) {
           var pRow = document.createElement('div');
           pRow.className = 'smelt-pathway-row';
@@ -1470,7 +1822,7 @@ window.Guimi = window.Guimi || {};
           cancelBtn.textContent = '取消';
           cancelBtn.addEventListener('click', function () {
             G.SFX.click();
-            engine.resolvePrompt({ cancelled: true });
+            resolveActivePrompt({ cancelled: true });
           });
           footer.appendChild(cancelBtn);
         }
@@ -1484,7 +1836,7 @@ window.Guimi = window.Guimi || {};
         okBtn.disabled = selectedUids.length !== prompt.cost;
         okBtn.addEventListener('click', function () {
           G.SFX.click();
-          engine.resolvePrompt({ cardUids: selectedUids.slice(), pathwayId: chosenPathwayId });
+          resolveActivePrompt({ cardUids: selectedUids.slice(), pathwayId: chosenPathwayId });
         });
         footer.appendChild(okBtn);
       }
@@ -1524,6 +1876,26 @@ window.Guimi = window.Guimi || {};
       '</div>';
 
     var footer = $('modal-footer');
+    if (isOnlineMode() && !G.Net.isHost()) {
+      var waitNote = document.createElement('span');
+      waitNote.className = 'online-wait-note';
+      waitNote.textContent = '⏳ 等待房主决定再来一局或返回房间大厅…';
+      var leaveBtn = document.createElement('button');
+      leaveBtn.type = 'button';
+      leaveBtn.className = 'btn-ornate-secondary';
+      leaveBtn.textContent = '退出房间';
+      leaveBtn.addEventListener('click', function () {
+        G.SFX.click();
+        G.Net.leaveRoom();
+        hideModal();
+        renderGame({ phase: 'setup' });
+        renderLobby();
+      });
+      footer.appendChild(waitNote);
+      footer.appendChild(leaveBtn);
+      return;
+    }
+
     var againBtn = document.createElement('button');
     againBtn.type = 'button';
     againBtn.className = 'btn-ornate-primary';
@@ -1538,11 +1910,15 @@ window.Guimi = window.Guimi || {};
     var lobbyBtn = document.createElement('button');
     lobbyBtn.type = 'button';
     lobbyBtn.className = 'btn-ornate-secondary';
-    lobbyBtn.textContent = '↩ 返回大厅';
+    lobbyBtn.textContent = isOnlineMode() ? '↩ 返回房间大厅' : '↩ 返回大厅';
     lobbyBtn.addEventListener('click', function () {
       G.SFX.click();
-      engine.returnToLobby();
-      renderLobby();
+      if (isOnlineMode()) {
+        G.Net.returnToLobby();
+      } else {
+        engine.returnToLobby();
+        renderLobby();
+      }
     });
 
     footer.appendChild(lobbyBtn);
@@ -1550,7 +1926,8 @@ window.Guimi = window.Guimi || {};
   }
 
   function openCodexModal() {
-    if (engine.state.pendingPrompt) return;
+    var st = getActiveState();
+    if (st.pendingPrompt) return;
     uiState.staticModalOpen = true;
     showModal({
       title: '🃏 诡秘之主 · 22条神之途径全图鉴（220序列）',
@@ -1560,7 +1937,7 @@ window.Guimi = window.Guimi || {};
     });
 
     var body = $('modal-body');
-    var activeSet = engine.state.phase !== 'setup' ? engine.state.activePathways : [];
+    var activeSet = st.phase !== 'setup' ? (st.activePathways || []) : [];
 
     Object.keys(G.SEFIROT_GROUPS).forEach(function (gId) {
       var grp = G.SEFIROT_GROUPS[gId];
@@ -1600,7 +1977,7 @@ window.Guimi = window.Guimi || {};
   }
 
   function openRulesModal() {
-    if (engine.state.pendingPrompt) return;
+    if (getActiveState().pendingPrompt) return;
     uiState.staticModalOpen = true;
     showModal({
       title: '📖 规则手册 & 10种精选命运事件',
@@ -1655,7 +2032,23 @@ window.Guimi = window.Guimi || {};
     uiState.lastRivalsSig = '';
     uiState.lastSelfSig = '';
     uiState.lastHandSig = '';
+    uiState.lastEventSeq = 0;
     G.SFX.ensureBgmStarted();
+
+    if (isOnlineMode()) {
+      if (!G.Net.isHost()) return;
+      lobbyState.onlineBusy = true;
+      lobbyState.onlineError = '';
+      renderLobby();
+      G.Net.startGame().then(function () {
+        lobbyState.onlineBusy = false;
+      }).catch(function (err) {
+        lobbyState.onlineBusy = false;
+        lobbyState.onlineError = err.message || '开局失败';
+        renderLobby();
+      });
+      return;
+    }
 
     var playersCfg = lobbyState.roster.slice(0, lobbyState.playerCount).map(function (r) {
       return Object.assign({}, r);
@@ -1671,7 +2064,16 @@ window.Guimi = window.Guimi || {};
 
   function toggleSpeed() {
     G.SFX.click();
-    engine.speedMultiplier = engine.speedMultiplier === 1 ? 2 : 1;
+    var nextSpd = engine.speedMultiplier === 1 ? 2 : 1;
+    if (isOnlineMode()) {
+      if (!G.Net.isHost()) {
+        showBriefNotice('⚡', '动画速度由房主统一控制', '仅房主可切换房间全局 1x / 2x 速度');
+        return;
+      }
+      G.Net.sendAction('setSpeed', { speed: nextSpd });
+      return;
+    }
+    engine.speedMultiplier = nextSpd;
     $('btn-speed').innerHTML = ico('bolt') + ' ' + engine.speedMultiplier + 'x';
     $('m-btn-speed').innerHTML = ico('bolt') + engine.speedMultiplier + 'x';
   }
@@ -1713,13 +2115,47 @@ window.Guimi = window.Guimi || {};
     window.addEventListener('resize', updatePortraitGuard);
     window.addEventListener('orientationchange', updatePortraitGuard);
 
-    // 大厅人数
+    // 大厅模式切换（本地单机/热座 vs 在线开房联机）
+    var modeTabs = document.querySelectorAll('#lobby-mode-tabs .mode-tab');
+    for (var mt = 0; mt < modeTabs.length; mt++) {
+      modeTabs[mt].addEventListener('click', function () {
+        if (this.disabled) return;
+        G.SFX.click();
+        lobbyState.mode = this.getAttribute('data-mode') === 'online' ? 'online' : 'local';
+        lobbyState.onlineError = '';
+        renderLobby();
+      });
+    }
+
+    // 大厅人数（在线房间房主切换时实时同步给所有成员）
     var countBtns = $('lobby-player-count').querySelectorAll('.pill-btn');
     for (var i = 0; i < countBtns.length; i++) {
       countBtns[i].addEventListener('click', function () {
+        if (this.disabled) return;
         G.SFX.click();
-        lobbyState.playerCount = parseInt(this.getAttribute('data-count'), 10);
+        var nextCnt = parseInt(this.getAttribute('data-count'), 10);
+        if (isOnlineMode()) {
+          if (!G.Net.isHost()) return;
+          G.Net.updateConfig({ playerCount: nextCnt }).then(function () {
+            lobbyState.onlineError = '';
+            renderLobby();
+          }).catch(function (err) {
+            lobbyState.onlineError = err.message || '修改人数失败';
+            renderLobby();
+          });
+          return;
+        }
+        lobbyState.playerCount = nextCnt;
         renderLobby();
+      });
+    }
+
+    if ($('top-room-badge')) {
+      $('top-room-badge').addEventListener('click', function () {
+        G.SFX.click();
+        if (isOnlineMode() && G.Net.getRoom()) {
+          copyTextToClipboard(G.Net.getInviteUrl(), '房间 ' + G.Net.getRoom().code + ' 邀请链接已复制');
+        }
       });
     }
 
@@ -1746,8 +2182,18 @@ window.Guimi = window.Guimi || {};
     $('btn-game-rules').addEventListener('click', function () { G.SFX.click(); openRulesModal(); });
     $('btn-back-lobby').addEventListener('click', function () {
       G.SFX.click();
-      engine.returnToLobby();
-      renderLobby();
+      if (isOnlineMode()) {
+        if (G.Net.isHost()) {
+          G.Net.returnToLobby();
+        } else {
+          G.Net.leaveRoom();
+          renderGame({ phase: 'setup' });
+          renderLobby();
+        }
+      } else {
+        engine.returnToLobby();
+        renderLobby();
+      }
     });
 
     // 手机横屏左栏迷你按钮
@@ -1761,25 +2207,37 @@ window.Guimi = window.Guimi || {};
         else if (act === 'sound') toggleSound();
         else if (act === 'codex') { G.SFX.click(); openCodexModal(); }
         else if (act === 'rules') { G.SFX.click(); openRulesModal(); }
-        else if (act === 'lobby') { G.SFX.click(); engine.returnToLobby(); renderLobby(); }
+        else if (act === 'lobby') {
+          G.SFX.click();
+          if (isOnlineMode()) {
+            if (G.Net.isHost()) G.Net.returnToLobby();
+            else { G.Net.leaveRoom(); renderGame({ phase: 'setup' }); renderLobby(); }
+          } else {
+            engine.returnToLobby();
+            renderLobby();
+          }
+        }
       });
     }
 
     // 掷骰 & 命运控骰 1~6（含 2.5D 右下按钮与直接点击悬浮魔骰）
-    $('btn-roll-dice').addEventListener('click', function () {
-      engine.rollDice(null);
-    });
+    function triggerRoll(chosenNum) {
+      if (isOnlineMode()) {
+        G.Net.sendAction('rollDice', { chosenNumber: chosenNum });
+      } else {
+        engine.rollDice(chosenNum);
+      }
+    }
+    $('btn-roll-dice').addEventListener('click', function () { triggerRoll(null); });
     if ($('btn-roll-dice-fp')) {
-      $('btn-roll-dice-fp').addEventListener('click', function () {
-        engine.rollDice(null);
-      });
+      $('btn-roll-dice-fp').addEventListener('click', function () { triggerRoll(null); });
     }
     if ($('dice-cube')) {
       $('dice-cube').addEventListener('click', function () {
-        if (!engine || !engine.state) return;
-        var cur = engine.currentPlayer();
-        if (cur && !cur.isAI && engine.state.phase === 'pre_roll' && !engine.state.pendingPrompt) {
-          engine.rollDice(null);
+        var st = getActiveState();
+        var cur = st && st.players ? st.players[st.currentPlayerIndex] : null;
+        if (cur && isMyOnlineTurn(st, cur) && st.phase === 'pre_roll' && !st.pendingPrompt && !st.waitingPrompt) {
+          triggerRoll(null);
         }
       });
     }
@@ -1804,22 +2262,35 @@ window.Guimi = window.Guimi || {};
     for (var k = 0; k < ctrlNums.length; k++) {
       ctrlNums[k].addEventListener('click', function () {
         var n = parseInt(this.getAttribute('data-num'), 10);
-        engine.rollDice(n);
+        if (isOnlineMode()) {
+          G.Net.sendAction('rollDice', { chosenNumber: n });
+        } else {
+          engine.rollDice(n);
+        }
       });
     }
 
     // 灰雾析出熔炼 & 结束回合
     $('btn-smelt').addEventListener('click', function () {
-      var cur = engine.currentPlayer();
-      if (!cur || cur.isAI) return;
+      var st = getActiveState();
+      var cur = st && st.players ? st.players[st.currentPlayerIndex] : null;
+      if (!cur || !isMyOnlineTurn(st, cur)) return;
       G.SFX.click();
-      engine.startSmelt(cur.id, false);
+      if (isOnlineMode()) {
+        G.Net.sendAction('startSmelt', {});
+      } else {
+        engine.startSmelt(cur.id, false);
+      }
     });
 
     $('btn-end-turn').addEventListener('click', function () {
       G.SFX.click();
       uiState.inspectedPlayerId = null;
-      engine.endTurn();
+      if (isOnlineMode()) {
+        G.Net.sendAction('endTurn', {});
+      } else {
+        engine.endTurn();
+      }
     });
 
     // 点击折叠操作记录条 -> 放大弹窗查看完整记录
@@ -1932,6 +2403,35 @@ window.Guimi = window.Guimi || {};
     applyViewMode(savedView);
     applyExternalAssets();
     bindEvents();
+
+    if (G.Net) {
+      G.Net.init({
+        onUpdate: function (payload) {
+          if (!payload || !payload.room) return;
+          applyRemoteRoomToLobbyState(payload.room);
+          if (payload.room.status === 'playing' && payload.gameState) {
+            renderGame(payload.gameState);
+          } else {
+            renderGame({ phase: 'setup' });
+            renderLobby();
+          }
+        },
+        onError: function (msg) {
+          showBriefNotice('⚠️', '联机提示', msg);
+        }
+      });
+
+      var urlRoom = G.Net.getUrlRoomCode();
+      if (urlRoom) {
+        lobbyState.mode = 'online';
+        lobbyState.joinCodeInput = urlRoom;
+      }
+
+      G.Net.tryAutoReconnect().then(function (ok) {
+        if (!ok) renderLobby();
+      });
+    }
+
     renderLobby();
     updatePortraitGuard();
   });

@@ -6,10 +6,10 @@
  * - 10 种精选随机事件 + 28 格地图 + 灰雾析出熔炼 + 5 种奇物指令牌
  * （旧日三唯一性拓展与多余10种随机事件已归档在 backup/ 目录）
  */
-window.Guimi = window.Guimi || {};
-
-(function (G) {
+(function (root) {
   'use strict';
+  root.Guimi = root.Guimi || {};
+  var G = root.Guimi;
 
   var MAX_HAND = 8;
   var BOARD_LEN = 28;
@@ -1815,5 +1815,45 @@ window.Guimi = window.Guimi || {};
     });
   };
 
+  Engine.prototype.convertPlayerToAI = function (playerId) {
+    var p = this.state.players[playerId];
+    if (!p || p.isAI) return false;
+    p.isAI = true;
+    this.log('🤖 ' + p.name + ' 已切换为 AI 托管继续对局。', 'info');
+    if (this.state.pendingPrompt && this.state.pendingPrompt.playerId === playerId) {
+      var pr = this.state.pendingPrompt;
+      if (pr.type === 'choice' || pr.type === 'pick_pathway') {
+        this.resolvePrompt(pr.options && pr.options[0] ? pr.options[0].id : null);
+        return true;
+      }
+      if (pr.type === 'pick_player') {
+        this.resolvePrompt(pr.targets && pr.targets[0] ? pr.targets[0].id : null);
+        return true;
+      }
+      if (pr.type === 'pick_card') {
+        this.resolvePrompt(pr.cards && pr.cards[0] ? pr.cards[0].uid : null);
+        return true;
+      }
+      if (pr.type === 'smelt_select') {
+        if (pr.noCancel) {
+          var uids = (pr.cards || []).slice(0, pr.cost).map(function (c) { return c.uid; });
+          this.resolvePrompt({ cardUids: uids, pathwayId: pr.defaultPathwayId || (pr.pathways && pr.pathways[0]) });
+        } else {
+          this.resolvePrompt({ cancelled: true });
+        }
+        return true;
+      }
+    }
+    this.emit();
+    if (this.currentPlayer() && this.currentPlayer().id === playerId) {
+      if (this.state.phase === 'pre_roll') {
+        this._schedule(this._runAITurn.bind(this), 600);
+      } else if (this.state.phase === 'post_roll') {
+        this._schedule(this._runAIPostRoll.bind(this), 600);
+      }
+    }
+    return true;
+  };
+
   G.Engine = Engine;
-})(window.Guimi);
+})(typeof window !== 'undefined' ? window : globalThis);
