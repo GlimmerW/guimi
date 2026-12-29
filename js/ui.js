@@ -133,13 +133,34 @@ window.Guimi = window.Guimi || {};
     return (G.ART && G.ART.ico) ? G.ART.ico(name) : '';
   }
 
-  // ==================== 手机竖屏检测 ====================
+  // ==================== 手机竖屏优先 & 动态可视高度适配 ====================
+
+  function isMobilePortraitViewport() {
+    return window.innerWidth <= 820 && window.innerHeight >= window.innerWidth;
+  }
+
+  function syncViewportHeight() {
+    var h = (window.visualViewport && window.visualViewport.height)
+      ? window.visualViewport.height
+      : window.innerHeight;
+    if (h > 200) {
+      document.documentElement.style.setProperty('--app-h', Math.round(h) + 'px');
+    }
+  }
 
   function updatePortraitGuard() {
+    syncViewportHeight();
+    // 手机竖屏下强制采用清晰的经典俯视棋盘布局（PC 宽屏保留用户的 2.5D / 俯视偏好）
+    if (isMobilePortraitViewport()) {
+      document.body.classList.remove('view-25d');
+    } else if (uiState.viewMode === '25d') {
+      document.body.classList.add('view-25d');
+    }
+
     var guard = $('portrait-guard');
     if (!guard) return;
-    var isMobilePortrait = window.innerWidth <= 760 && window.innerHeight > window.innerWidth;
-    if (isMobilePortrait && !uiState.portraitDismissed) {
+    var isPhoneLandscape = window.innerHeight <= 520 && window.innerWidth > window.innerHeight && window.innerWidth <= 960;
+    if (isPhoneLandscape && !uiState.portraitDismissed) {
       guard.classList.remove('hidden');
     } else {
       guard.classList.add('hidden');
@@ -2092,7 +2113,7 @@ window.Guimi = window.Guimi || {};
 
   function applyViewMode(mode) {
     uiState.viewMode = mode === '25d' ? '25d' : 'topdown';
-    var is25d = uiState.viewMode === '25d';
+    var is25d = uiState.viewMode === '25d' && !isMobilePortraitViewport();
     document.body.classList.toggle('view-25d', is25d);
     var btn = $('btn-view-mode');
     if (btn) btn.innerHTML = is25d ? (ico('map') + ' 切俯视') : (ico('cosmos') + ' 2.5D席位');
@@ -2107,13 +2128,33 @@ window.Guimi = window.Guimi || {};
   }
 
   function bindEvents() {
-    // 竖屏提示关闭
+    // 横屏提示关闭 & 动态可视高度监听（兼容 Safari / 微信内置浏览器地址栏变化）
     $('btn-dismiss-portrait').addEventListener('click', function () {
       uiState.portraitDismissed = true;
       updatePortraitGuard();
     });
     window.addEventListener('resize', updatePortraitGuard);
     window.addEventListener('orientationchange', updatePortraitGuard);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', syncViewportHeight);
+    }
+
+    // 手机竖屏下点击迷你神之阶梯条可弹出完整序列详情
+    if ($('ladder-panel')) {
+      $('ladder-panel').addEventListener('click', function () {
+        if (!isMobilePortraitViewport()) return;
+        var st = getActiveState();
+        if (!st || !st.players || !st.players.length) return;
+        var viewed = st.players.find(function (p) { return p.id === uiState.inspectedPlayerId; })
+          || (isOnlineMode() ? st.players.find(function (p) { return p.id === G.Net.getMySeatId(); }) : null)
+          || st.players[st.currentPlayerIndex]
+          || st.players[0];
+        if (viewed) {
+          G.SFX.click();
+          openPlayerInspectModal(viewed);
+        }
+      });
+    }
 
     // 大厅模式切换（本地单机/热座 vs 在线开房联机）
     var modeTabs = document.querySelectorAll('#lobby-mode-tabs .mode-tab');

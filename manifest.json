@@ -1,0 +1,17 @@
+{
+  "name": "诡秘之主 · 神之阶梯",
+  "short_name": "神之阶梯",
+  "description": "《诡秘之主》22途径塔罗棋盘卡牌桌游，支持单人AI与2~4人在线联机",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b0d17",
+  "theme_color": "#0b0d17",
+  "icons": [
+    {
+      "src": "assets/avatars/p0_klein.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

@@ -4,8 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0b0d17" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="manifest.json" />
   <title>诡秘之主 · 神之阶梯 | 22途径塔罗棋盘卡牌</title>
-  <link rel="stylesheet" href="css/style.css?v=20261229b" />
+  <link rel="stylesheet" href="css/style.css?v=20261230a" />
 </head>
 <body>
   <!-- 背景神秘学氛围层：深空星云 + 流动灰雾 + 发丝鎏金星盘星座线 -->
@@ -41,8 +45,8 @@
     <div class="ambient-grain"></div>
   </div>
 
-  <!-- 手机竖屏引导遮罩（横屏自动隐藏，支持手动忽略） -->
-  <div id="portrait-guard" class="portrait-guard hidden" role="dialog" aria-label="横屏建议">
+  <!-- 手机横屏提示遮罩（移动端专为竖屏优化，横屏时温和引导切回竖屏，支持手动忽略） -->
+  <div id="portrait-guard" class="portrait-guard hidden" role="dialog" aria-label="竖屏建议">
     <div class="portrait-card">
       <div class="rotate-phone-icon">
         <svg viewBox="0 0 64 64" width="58" height="58" fill="none">
@@ -52,9 +56,9 @@
           <polygon points="48,47 54,48 51,42" fill="#c084fc"/>
         </svg>
       </div>
-      <h3>请横屏旋转手机游玩</h3>
-      <p>《神之阶梯》专为 <strong>PC 宽屏与手机横屏</strong> 打造三栏一屏流界面，横放设备可完整清晰浏览 28 格棋盘与塔罗手牌。</p>
-      <button id="btn-dismiss-portrait" class="btn-brass-sm" type="button">仍以当前方向继续</button>
+      <h3>请竖屏握持手机游玩</h3>
+      <p>手机端已专为<strong>单手竖屏一屏流</strong>深度优化，竖放手机可获得更宽敞完整的 28 格棋盘与塔罗手牌体验，避免浏览器上下栏遮挡。</p>
+      <button id="btn-dismiss-portrait" class="btn-brass-sm" type="button">仍以横屏继续</button>
     </div>
   </div>
 
@@ -360,6 +364,6 @@
   <script defer src="js/sfx.js?v=20261229b"></script>
   <script defer src="js/engine.js?v=20261229b"></script>
   <script defer src="js/net.js?v=20261229b"></script>
-  <script defer src="js/ui.js?v=20261229b"></script>
+  <script defer src="js/ui.js?v=20261230a"></script>
 </body>
 </html>
